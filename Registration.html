@@ -166,17 +166,13 @@
                         </div>
                         <div class="registration-form-group"> <label> Swimmer Experience </label>
                             <div class="registration-options"> <label class="registration-option"> <input
-                                        type="checkbox" name="experience" value="Beginner"> <span>Beginner</span>
-                                </label> <label class="registration-option"> <input type="checkbox" name="experience"
+                                        type="radio" name="experience" value="Beginner"> <span>Beginner</span>
+                                </label> <label class="registration-option"> <input type="radio" name="experience"
                                         value="Intermediate"> <span>Intermediate</span> </label> <label
-                                    class="registration-option"> <input type="checkbox" name="experience"
-                                        value="Advance"> <span>Advanced</span> </label> <label
-                                    class="registration-option"> <input type="checkbox" name="experience"
+                                    class="registration-option"> <input type="radio" name="experience"
+                                        value="Advanced"> <span>Advanced</span> </label> <label
+                                    class="registration-option"> <input type="radio" name="experience"
                                         value="Can Float Independently"> <span>Can Float Independently</span> </label>
-                                <div class="registration-other-option"> <label class="registration-option"> <input
-                                            type="checkbox" name="experience_other_check" value="Other">
-                                        <span>Other:</span> </label> <input type="text" name="experience_other"
-                                        class="form-control registration-input" placeholder="Please specify"> </div>
                             </div>
                         </div>
                         <!-- ========================================= SECTION 5: MEDICAL INFORMATION ========================================= -->
@@ -255,7 +251,7 @@
                         <div class="registration-form-group"> <label for="health_declaration_doc"> Health Declaration
                                 (Upload) </label> <input type="file" id="health_declaration_doc"
                                 name="health_declaration_doc" class="form-control registration-file"
-                                accept=".pdf,image/*"> </div> <!-- Photo and Media Consent -->
+                                accept=".pdf,image/png,image/jpeg,image/jpg"> </div> <!-- Photo and Media Consent -->
                         <div class="registration-form-group"> <label> Photo and Media Consent <span
                                     class="required">*</span> </label>
                             <p class="registration-help"> I grant permission for photographs and/or videos to be used
@@ -337,7 +333,32 @@
                 </div>
             </div>
         </section>
-    </main> <!-- Dynamic Footer -->
+    </main>
+
+    <div class="modal fade" id="registrationSuccessModal" tabindex="-1" aria-labelledby="registrationSuccessModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title text-success fw-bold" id="registrationSuccessModalLabel">Registration submitted successfully.</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-success mb-3">
+                        <div class="fw-bold">Reference Number: <span id="registrationSuccessReferenceNumber">N/A</span></div>
+                    </div>
+                    <p class="mb-2">Registration submitted successfully.</p>
+                    <p class="mb-3">Please save this reference number because it will be needed to view or make changes to the registration later.</p>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-outline-secondary" data-action="cancel">Cancel</button>
+                    <button type="button" class="btn btn-outline-primary" data-action="edit">Edit Registration</button>
+                    <button type="button" class="btn btn-primary" data-action="print">Print Form</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Dynamic Footer -->
     <div id="footer-container"></div> <!-- Bootstrap JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"> </script>
     <!-- Website JavaScript -->

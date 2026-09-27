@@ -94,14 +94,22 @@
                         </button>
                     </div>
 
-                    <div class="admin-toolbar row g-3 mb-4">
-                        <div class="col-md-6">
+                    <div class="admin-toolbar row g-3 mb-4 align-items-end">
+                        <div class="col-md-5">
                             <input
                                 type="search"
                                 id="registrationSearchInput"
                                 class="form-control"
                                 placeholder="Search by name or email..."
                             >
+                        </div>
+
+                        <div class="col-md-2">
+                            <select id="registrationParticipantTypeFilter" class="form-select">
+                                <option value="all">All Participants</option>
+                                <option value="children">Children</option>
+                                <option value="adults">Adults</option>
+                            </select>
                         </div>
 
                         <div class="col-md-3">
@@ -113,7 +121,7 @@
                             </select>
                         </div>
 
-                        <div class="col-md-3">
+                        <div class="col-md-2">
                             <button type="button" class="btn btn-primary w-100" id="clearFiltersButton">
                                 Clear filters
                             </button>

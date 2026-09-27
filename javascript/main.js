@@ -12,7 +12,7 @@ async function loadComponent(elementId, filePath) {
     const container = document.getElementById(elementId);
 
     if (!container) {
-        return;
+        return;    
     }
 
     try {
@@ -214,6 +214,209 @@ function showFormAlert(form, message, type = "success") {
     form.parentElement.insertBefore(alert, form.nextSibling);
 }
 
+function populateRegistrationFormFromPayload(form, payload) {
+    if (!form || !payload) {
+        return;
+    }
+
+    const setFieldValue = (name, value) => {
+        const field = form.elements.namedItem(name);
+        if (!field) {
+            return;
+        }
+
+        if (field instanceof RadioNodeList) {
+            const radio = Array.from(field).find((item) => String(item.value) === String(value));
+            if (radio) {
+                radio.checked = true;
+            }
+            return;
+        }
+
+        if (field.type === "radio") {
+            if (String(field.value) === String(value)) {
+                field.checked = true;
+            }
+            return;
+        }
+
+        if (field.type === "checkbox") {
+            const values = Array.isArray(value) ? value : String(value || "").split(",");
+            const normalizedValues = values.map((item) => String(item).trim());
+            field.checked = normalizedValues.includes(String(field.value).trim());
+            return;
+        }
+
+        field.value = value ?? "";
+    };
+
+    Object.entries(payload).forEach(([key, value]) => {
+        if (value === undefined || value === null || value === "") {
+            return;
+        }
+
+        if (key === "available_days" || key === "experience" || key === "medical_conditions" || key === "program_policies") {
+            const items = Array.isArray(value) ? value : String(value).split(",");
+            items.forEach((item) => {
+                const name = String(item).trim();
+                const checkbox = form.querySelector(`input[name="${key}"][value="${CSS.escape(name)}"]`);
+                if (checkbox) {
+                    checkbox.checked = true;
+                }
+            });
+            return;
+        }
+
+        const field = form.elements.namedItem(key);
+        if (!field) {
+            return;
+        }
+
+        if (field instanceof RadioNodeList) {
+            const selected = Array.from(field).find((item) => String(item.value) === String(value));
+            if (selected) {
+                selected.checked = true;
+            }
+            return;
+        }
+
+        if (field.type === "radio") {
+            field.checked = String(field.value) === String(value);
+            return;
+        }
+
+        if (field.type === "checkbox") {
+            const values = Array.isArray(value) ? value : String(value || "").split(",");
+            field.checked = values.some((item) => String(item).trim() === String(field.value).trim());
+            return;
+        }
+
+        field.value = value;
+    });
+}
+
+function showRegistrationSuccessModal(payload, referenceNumber) {
+    const form = document.getElementById("registrationForm");
+    const modal = document.getElementById("registrationSuccessModal");
+
+    if (!form || !modal) {
+        return;
+    }
+
+    const referenceElement = document.getElementById("registrationSuccessReferenceNumber");
+    if (referenceElement) {
+        referenceElement.textContent = referenceNumber || "N/A";
+    }
+
+    const bootstrapModal = typeof bootstrap !== "undefined" && bootstrap.Modal ? bootstrap.Modal.getOrCreateInstance(modal) : null;
+    if (!bootstrapModal) {
+        return;
+    }
+
+    const resetRegistrationFormAfterModalClose = () => {
+        form.reset();
+        clearFormErrors(form);
+        window.scrollTo({ top: 0, behavior: "auto" });
+    };
+
+    modal.addEventListener("hidden.bs.modal", resetRegistrationFormAfterModalClose, { once: true });
+
+    const cancelButton = modal.querySelector('[data-action="cancel"]');
+    if (cancelButton) {
+        cancelButton.type = "button";
+        cancelButton.onclick = () => {
+            resetRegistrationFormAfterModalClose();
+            bootstrapModal.hide();
+        };
+    }
+
+    const editButton = modal.querySelector('[data-action="edit"]');
+    if (editButton) {
+        editButton.type = "button";
+        editButton.onclick = () => {
+            populateRegistrationFormFromPayload(form, payload);
+            bootstrapModal.hide();
+        };
+    }
+
+    const printButton = modal.querySelector('[data-action="print"]');
+    if (printButton) {
+        printButton.type = "button";
+        printButton.onclick = () => {
+            const printWindow = window.open("", "_blank");
+            if (!printWindow) {
+                return;
+            }
+
+            const printableFields = [
+                ["participant_type", "Participant Type"],
+                ["full_name", "Full Name"],
+                ["date_of_birth", "Date of Birth"],
+                ["age", "Age"],
+                ["gender", "Gender"],
+                ["home_address", "Home Address"],
+                ["school", "School"],
+                ["parent_name", "Parent / Guardian Name"],
+                ["relationship", "Relationship"],
+                ["phone", "Phone"],
+                ["email", "Email"],
+                ["emergency_name", "Emergency Contact Name"],
+                ["emergency_relationship", "Emergency Contact Relationship"],
+                ["emergency_phone", "Emergency Contact Phone"],
+                ["experience", "Experience"],
+                ["medical_conditions", "Medical Conditions"],
+                ["current_medications", "Current Medications"],
+                ["physician", "Physician"],
+                ["physician_phone", "Physician Phone"],
+                ["health_declaration", "Health Declaration"],
+                ["photo_consent", "Photo Consent"],
+                ["emergency_medical_consent", "Emergency Medical Consent"],
+                ["acknowledgement_risk", "Acknowledgement of Risk"],
+                ["liability_waiver", "Liability Waiver"],
+                ["program_policies", "Program Policies"],
+                ["declaration_agree", "Declaration"],
+                ["parent_signature", "Parent Signature"],
+                ["today_date", "Today's Date"]
+            ];
+
+            const rows = printableFields
+                .map(([key, label]) => {
+                    const value = payload[key] ?? "";
+                    return `<tr><th style="text-align:left; padding:8px 12px; border-bottom:1px solid #ddd;">${label}</th><td style="padding:8px 12px; border-bottom:1px solid #ddd;">${String(value).replace(/</g, "&lt;").replace(/>/g, "&gt;") || "—"}</td></tr>`;
+                })
+                .join("");
+
+            printWindow.document.write(`
+                <html>
+                    <head>
+                        <title>Registration Summary</title>
+                        <style>
+                            body { font-family: Arial, sans-serif; padding: 24px; color: #111; }
+                            h1 { margin-bottom: 10px; }
+                            table { width: 100%; border-collapse: collapse; }
+                            th, td { vertical-align: top; }
+                            .ref { font-weight: bold; margin-bottom: 16px; }
+                        </style>
+                    </head>
+                    <body>
+                        <h1>Registration submitted successfully.</h1>
+                        <div class="ref">Reference Number: ${referenceNumber || "N/A"}</div>
+                        <table>
+                            ${rows}
+                        </table>
+                    </body>
+                </html>
+            `);
+            printWindow.document.close();
+            printWindow.focus();
+            setTimeout(() => printWindow.print(), 250);
+        };
+    }
+
+    bootstrapModal.show();
+}
+
+
 function normalizeCheckboxValues(fieldName, form) {
     const selectedValues = Array.from(
         form.querySelectorAll(`input[name="${fieldName}"]`)
@@ -229,6 +432,15 @@ function collectRegistrationPayload(form) {
     const formData = new FormData(form);
 
     for (const [key, value] of formData.entries()) {
+        if (key === "swimmer_photo") {
+            if (typeof File !== "undefined" && value instanceof File) {
+                payload[key] = value.name || "";
+            } else if (value !== undefined && value !== null) {
+                payload[key] = String(value);
+            }
+            continue;
+        }
+
         if (key === "available_days" || key === "experience" || key === "medical_conditions" || key === "program_policies") {
             if (!payload[key]) {
                 payload[key] = [];
@@ -320,26 +532,28 @@ async function submitRegistrationForm(event) {
         return;
     }
 
-    clearFormErrors(form);
-    const validationErrors = validateRegistrationForm(form);
-
-    if (Object.keys(validationErrors).length > 0) {
-        showFormAlert(form, "Please correct the highlighted fields before submitting.", "error");
-        return;
-    }
-
-    submitButton.disabled = true;
-    submitButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Submitting...';
-
     try {
-        const payload = collectRegistrationPayload(form);
+        clearFormErrors(form);
+        const validationErrors = validateRegistrationForm(form);
+
+        if (Object.keys(validationErrors).length > 0) {
+            showFormAlert(form, "Please correct the highlighted fields before submitting.", "error");
+            return;
+        }
+
+        submitButton.disabled = true;
+        submitButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Submitting...';
+
+        const formData = new FormData(form);
+        const dobValue = formData.get("dob");
+
+        if (dobValue && !formData.has("date_of_birth")) {
+            formData.append("date_of_birth", String(dobValue));
+        }
 
         const response = await fetch("http://localhost:5000/api/registrations", {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify(payload)
+            body: formData
         });
 
         const data = await response.json().catch(() => ({}));
@@ -358,22 +572,9 @@ async function submitRegistrationForm(event) {
             return;
         }
 
-        form.reset();
-
+        const submittedPayload = collectRegistrationPayload(form);
         const referenceNumber = data.reference_number || "";
-        const successMessage = referenceNumber
-            ? `Registration Submitted Successfully!<br><strong>Your Registration Reference Number: ${referenceNumber}</strong><br>Please save this reference number. You will need it to view or make changes to your registration later.`
-            : (data.message || "Registration submitted successfully!");
-
-        const existingAlert = form.parentElement.querySelector(".form-status-alert");
-        if (existingAlert) {
-            existingAlert.remove();
-        }
-
-        const alert = document.createElement("div");
-        alert.className = "alert form-status-alert alert-success mt-3";
-        alert.innerHTML = successMessage;
-        form.parentElement.insertBefore(alert, form.nextSibling);
+        showRegistrationSuccessModal(submittedPayload, referenceNumber);
     } catch (error) {
         console.error(error);
         showFormAlert(form, "There was a problem submitting your registration. Please try again.", "error");
@@ -407,28 +608,39 @@ function renderAdminDashboard(registrations) {
     const pending = document.getElementById("pendingRegistrations");
     const searchInput = document.getElementById("registrationSearchInput");
     const statusFilter = document.getElementById("registrationStatusFilter");
+    const participantTypeFilter = document.getElementById("registrationParticipantTypeFilter");
 
     if (!tableBody) {
         return;
     }
 
+    const sortedRegistrations = [...registrations].sort((a, b) => {
+        const timeA = Date.parse(a.created_at || 0);
+        const timeB = Date.parse(b.created_at || 0);
+        return (Number.isNaN(timeB) ? 0 : timeB) - (Number.isNaN(timeA) ? 0 : timeA);
+    });
+
     const searchTerm = (searchInput ? searchInput.value : "").trim().toLowerCase();
     const selectedStatus = statusFilter ? statusFilter.value : "all";
+    const selectedParticipantType = participantTypeFilter ? participantTypeFilter.value : "all";
 
-    const filteredRegistrations = registrations.filter((entry) => {
+    const filteredRegistrations = sortedRegistrations.filter((entry) => {
         const fullName = (entry.full_name || "").toLowerCase();
         const email = (entry.email || "").toLowerCase();
         const status = (entry.status || "pending").toLowerCase();
+        const participantType = String(entry.participant_type || "").trim().toLowerCase();
+        const normalizedParticipantType = participantType === "child" || participantType === "children" ? "children" : participantType === "adult" || participantType === "adults" ? "adults" : "unknown";
 
         const matchesSearch = !searchTerm || fullName.includes(searchTerm) || email.includes(searchTerm);
         const matchesStatus = selectedStatus === "all" || status === selectedStatus;
+        const matchesParticipantType = selectedParticipantType === "all" || normalizedParticipantType === selectedParticipantType;
 
-        return matchesSearch && matchesStatus;
+        return matchesSearch && matchesStatus && matchesParticipantType;
     });
 
-    const totalCount = registrations.length;
-    const approvedCount = registrations.filter((entry) => (entry.status || "pending").toLowerCase() === "approved").length;
-    const pendingCount = registrations.filter((entry) => (entry.status || "pending").toLowerCase() === "pending").length;
+    const totalCount = sortedRegistrations.length;
+    const approvedCount = sortedRegistrations.filter((entry) => (entry.status || "pending").toLowerCase() === "approved").length;
+    const pendingCount = sortedRegistrations.filter((entry) => (entry.status || "pending").toLowerCase() === "pending").length;
 
     if (total) total.textContent = String(totalCount);
     if (approved) approved.textContent = String(approvedCount);
@@ -735,6 +947,12 @@ function renderAdminDashboard(registrations) {
 
         const viewer = document.createElement("div");
         viewer.id = "registrationViewerPage";
+        const swimmerPhotoPath = typeof entry.swimmer_photo === "string" ? entry.swimmer_photo : "";
+        const healthDeclarationPath = typeof entry.health_declaration_doc === "string" ? entry.health_declaration_doc : "";
+        const healthDeclarationExtension = healthDeclarationPath ? healthDeclarationPath.split(".").pop().toLowerCase() : "";
+        const isHealthDeclarationPdf = healthDeclarationExtension === "pdf";
+        const isHealthDeclarationImage = ["jpg", "jpeg", "png"].includes(healthDeclarationExtension);
+        const healthDeclarationUrl = healthDeclarationPath ? `http://localhost:5000${healthDeclarationPath}` : "";
         viewer.innerHTML = `
             <div class="registration-section" style="padding: 40px 0 80px; background: #f5f9fc; min-height: 100vh;">
                 <div class="container">
@@ -765,6 +983,14 @@ function renderAdminDashboard(registrations) {
                                     <label class="registration-option"><input type="radio" name="participant_type" value="Child"> <span>A Child</span></label>
                                 </div>
                             </div>
+                            ${swimmerPhotoPath ? `
+                                <div class="registration-form-group">
+                                    <label>Swimmer Photograph</label>
+                                    <div class="mt-2">
+                                        <img src="http://localhost:5000${swimmerPhotoPath}" alt="Swimmer Photograph" style="max-width: 220px; max-height: 220px; object-fit: cover; border-radius: 12px; border: 1px solid #dfeaf2; background: #fff;">
+                                    </div>
+                                </div>
+                            ` : ""}
                             <div class="registration-form-group"><label for="full_name">Swimmer Full Name (First and Last)</label><input type="text" id="full_name" name="full_name" class="form-control registration-input"></div>
                             <div class="row">
                                 <div class="col-md-6"><div class="registration-form-group"><label for="date_of_birth">Date of Birth</label><input type="date" id="date_of_birth" name="date_of_birth" class="form-control registration-input"></div></div>
@@ -842,7 +1068,16 @@ function renderAdminDashboard(registrations) {
 
                             <div class="registration-section-title"><span>06</span><div><h3>Consents & Declarations</h3><p>Please review each declaration carefully.</p></div></div>
                             <div class="registration-form-group"><label>Health Declaration</label><p class="registration-help">I confirm that the participant:</p><div class="registration-options"><label class="registration-option"><input type="radio" name="health_declaration" value="Is physically fit to participate"> <span>Is physically fit to participate</span></label><label class="registration-option"><input type="radio" name="health_declaration" value="Has no contagious illness"> <span>Has no contagious illness</span></label><label class="registration-option"><input type="radio" name="health_declaration" value="Has not been advised by a physician to avoid swimming activities"> <span>Has not been advised by a physician to avoid swimming activities</span></label><label class="registration-option"><input type="radio" name="health_declaration" value="Option 4"> <span>Option 4</span></label></div></div>
-                            <div class="registration-form-group"><label for="health_declaration_doc">Health Declaration (Upload)</label><input type="text" id="health_declaration_doc" name="health_declaration_doc" class="form-control registration-input"></div>
+                            <div class="registration-form-group">
+                                <label>Health Declaration</label>
+                                ${healthDeclarationPath ? `
+                                    <div class="mt-2">
+                                        ${isHealthDeclarationImage ? `<img src="${healthDeclarationUrl}" alt="Health Declaration" style="max-width: 100%; max-height: 420px; border-radius: 12px; border: 1px solid #dfeaf2; background: #fff;">` : ""}
+                                        ${isHealthDeclarationPdf ? `<iframe src="${healthDeclarationUrl}" title="Health Declaration" style="width: 100%; min-height: 620px; border: 1px solid #dfeaf2; border-radius: 12px; background: #fff;"></iframe>` : ""}
+                                        ${!isHealthDeclarationImage && !isHealthDeclarationPdf ? `<a href="${healthDeclarationUrl}" target="_blank" rel="noopener" class="btn btn-outline-primary mt-2">View Health Declaration</a>` : `<a href="${healthDeclarationUrl}" target="_blank" rel="noopener" class="btn btn-outline-primary mt-2">View Health Declaration</a>`}
+                                    </div>
+                                ` : `<div class="text-muted mt-2">No Health Declaration uploaded.</div>`}
+                            </div>
                             <div class="registration-form-group"><label>Photo and Media Consent</label><p class="registration-help">I grant permission for photographs and/or videos to be used for:</p><div class="registration-options"><label class="registration-option"><input type="radio" name="photo_consent" value="Website"> <span>Website</span></label><label class="registration-option"><input type="radio" name="photo_consent" value="Social Media"> <span>Social Media</span></label><label class="registration-option"><input type="radio" name="photo_consent" value="Promotional Material"> <span>Promotional Material</span></label><label class="registration-option"><input type="radio" name="photo_consent" value="I Do Not Consent"> <span>I Do Not Consent</span></label></div></div>
                             <div class="registration-form-group"><label for="emergency_medical_consent">Emergency Medical Consent</label><p class="registration-help">In the event of an emergency, I authorize Apex Peak Swimming Program to obtain necessary medical treatment for the participant if I cannot be contacted.</p><input type="text" id="emergency_medical_consent" name="emergency_medical_consent" class="form-control registration-input" placeholder="Signature"></div>
                             <div class="registration-form-group"><label for="acknowledgement_risk">Acknowledgement of Risk</label><p class="registration-help">I understand that swimming activities involve inherent risks.</p><input type="text" id="acknowledgement_risk" name="acknowledgement_risk" class="form-control registration-input" placeholder="Signature & Initials"></div>
@@ -855,6 +1090,10 @@ function renderAdminDashboard(registrations) {
                     </div>
                 </div>
             </div>
+            <button type="button" class="registration-scroll-top-button" id="scrollToTopRegistrationButton" aria-label="Scroll to top">
+                <i class="bi bi-arrow-up"></i>
+                <span>Top</span>
+            </button>
         `;
 
         document.body.appendChild(viewer);
@@ -864,23 +1103,45 @@ function renderAdminDashboard(registrations) {
             populateReadOnlyRegistrationForm(form, entry);
         }
 
+        const scrollTopButton = document.getElementById("scrollToTopRegistrationButton");
+        const toggleRegistrationScrollButton = () => {
+            if (!scrollTopButton) return;
+            scrollTopButton.classList.toggle("is-visible", window.scrollY > 260);
+        };
+
+        if (scrollTopButton) {
+            toggleRegistrationScrollButton();
+            window.addEventListener("scroll", toggleRegistrationScrollButton, { passive: true });
+
+            scrollTopButton.addEventListener("click", () => {
+                window.scrollTo({
+                    top: 0,
+                    behavior: "smooth"
+                });
+            });
+        }
+
         const closeButton = document.getElementById("closeRegistrationViewerButton");
         if (closeButton) {
             closeButton.addEventListener("click", () => {
                 const dashboard = document.querySelector(".admin-dashboard-page");
                 if (dashboard) {
-                    dashboard.style.display = "block";
+                    dashboard.style.display = "";
                 }
 
                 const topNav = document.getElementById("navbar-container");
                 const siteFooter = document.getElementById("footer-container");
 
                 if (topNav) {
-                    topNav.style.display = "block";
+                    topNav.style.display = "";
                 }
 
                 if (siteFooter) {
-                    siteFooter.style.display = "block";
+                    siteFooter.style.display = "";
+                }
+
+                if (scrollTopButton) {
+                    window.removeEventListener("scroll", toggleRegistrationScrollButton);
                 }
 
                 viewer.remove();
@@ -937,6 +1198,7 @@ async function loadAdminDashboard() {
     const logoutButton = document.getElementById("adminLogoutButton");
     const searchInput = document.getElementById("registrationSearchInput");
     const statusFilter = document.getElementById("registrationStatusFilter");
+    const participantTypeFilter = document.getElementById("registrationParticipantTypeFilter");
     const clearFiltersButton = document.getElementById("clearFiltersButton");
 
     const loadDashboardData = async () => {
@@ -993,10 +1255,18 @@ async function loadAdminDashboard() {
         });
     }
 
+    if (participantTypeFilter) {
+        participantTypeFilter.addEventListener("change", async () => {
+            const registrations = await fetchRegistrations();
+            renderAdminDashboard(registrations);
+        });
+    }
+
     if (clearFiltersButton) {
         clearFiltersButton.addEventListener("click", async () => {
             if (searchInput) searchInput.value = "";
             if (statusFilter) statusFilter.value = "all";
+            if (participantTypeFilter) participantTypeFilter.value = "all";
             const registrations = await fetchRegistrations();
             renderAdminDashboard(registrations);
         });
@@ -1025,6 +1295,12 @@ async function initializeWebsite() {
     setupNavbarScroll();
     setupMobileNavbar();
 
+    const registrationForm = document.getElementById("registrationForm");
+    if (registrationForm) {
+        registrationForm.noValidate = true;
+        registrationForm.addEventListener("submit", submitRegistrationForm);
+    }
+
     if (document.getElementById("adminRegistrationTableBody")) {
         loadAdminDashboard();
     }
@@ -1039,9 +1315,8 @@ document.addEventListener("DOMContentLoaded", initializeWebsite);
 
 console.log("Main.js loaded successfully");
 
-const registrationForm = document.getElementById("registrationForm");
 
-if (registrationForm) {
-    registrationForm.noValidate = true;
-    registrationForm.addEventListener("submit", submitRegistrationForm);
-}
+
+
+
+

@@ -1,3 +1,4 @@
 apexpeak.db
 node_modules/
 .env
+uploads/

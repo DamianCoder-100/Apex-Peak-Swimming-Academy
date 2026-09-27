@@ -1,18 +1,65 @@
+require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const session = require("express-session");
+const fs = require("fs");
+const path = require("path");
+const multer = require("multer");
+const nodemailer = require("nodemailer");
 const db = require("./database");
 
 const app = express();
+const uploadsDir = path.join(__dirname, "uploads");
+const healthDeclarationDir = path.join(uploadsDir, "health-declarations");
+const apexLogoPath = path.join(__dirname, "..", "images", "apex-logo.jpeg");
+const academyContactInfo = {
+    phone: "+1 (876) 233-8297",
+    email: "info@apexpeakswimmingacademy.com"
+};
+
+if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+}
+
+if (!fs.existsSync(healthDeclarationDir)) {
+    fs.mkdirSync(healthDeclarationDir, { recursive: true });
+}
+
+const upload = multer({
+    storage: multer.diskStorage({
+        destination: (request, file, callback) => {
+            const destinationDir = file.fieldname === "health_declaration_doc" ? healthDeclarationDir : uploadsDir;
+            callback(null, destinationDir);
+        },
+        filename: (request, file, callback) => {
+            const extension = path.extname(file.originalname || "photo.jpg");
+            const safeName = `${Date.now()}-${Math.random().toString(36).slice(2)}${extension}`;
+            callback(null, safeName);
+        }
+    })
+});
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "admin@apexpeak.com";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "ApexPeak2025!";
+const FRONTEND_URL = process.env.FRONTEND_URL || "http://127.0.0.1:5500";
+const RECEIVER_EMAIL = process.env.RECEIVER_EMAIL || "";
+
+const transporter = nodemailer.createTransport({
+    host: process.env.SMTP_HOST || "smtp.gmail.com",
+    port: Number(process.env.SMTP_PORT || 587),
+    secure: Number(process.env.SMTP_PORT || 587) === 465,
+    auth: {
+        user: process.env.SMTP_USER || "REPLACE_WITH_SMTP_USERNAME",
+        pass: process.env.SMTP_PASS || "REPLACE_WITH_SMTP_PASSWORD"
+    }
+});
 
 app.use(cors({
-    origin: true,
+    origin: FRONTEND_URL,
     credentials: true
 }));
 app.use(express.json({ limit: "10mb" }));
+app.use("/uploads", express.static(uploadsDir));
 app.use(session({
     secret: process.env.SESSION_SECRET || "apexpeak-admin-secret",
     resave: false,
@@ -105,6 +152,404 @@ app.get("/", (req, res) => {
     res.send("Apex Peak Swimming Academy backend is running!");
 });
 
+// app.post("/api/contact", async (req, res) => {
+//     const body = req.body || {};
+//     const {
+//         firstName,
+//         lastName,
+//         email,
+//         phone,
+//         program,
+//         subject,
+//         message
+//     } = body;
+
+//     if (!firstName || !lastName || !email || !subject || !message) {
+//         return res.status(400).json({
+//             message: "Please complete all required contact fields before submitting."
+//         });
+//     }
+
+//     if (!emailRegex.test(email)) {
+//         return res.status(400).json({
+//             message: "Please enter a valid email address."
+//         });
+//     }
+
+//     if (!RECEIVER_EMAIL) {
+//         return res.status(500).json({
+//             message: "Contact email recipient is not configured. Set RECEIVER_EMAIL in your environment variables."
+//         });
+//     }
+
+//     if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
+//         return res.status(500).json({
+//             message: "SMTP email settings are not configured. Please add SMTP_HOST, SMTP_USER, and SMTP_PASS in your environment variables."
+//         });
+//     }
+
+//     const fullName = `${firstName} ${lastName}`.trim();
+//     const mailText = [
+//         `Apex Peak Swimming Academy Contact Form`,
+//         "",
+//         `Name: ${fullName}`,
+//         `Email: ${email}`,
+//         `Phone: ${phone || "Not provided"}`,
+//         `Program / Service: ${program || "Not provided"}`,
+//         `Subject: ${subject}`,
+//         "",
+//         "Message:",
+//         message
+//     ].join("\n");
+
+//     const academyHtml = `
+//         <div style="font-family: Arial, sans-serif; background: #f4f8fb; padding: 24px; color: #0d1b2a;">
+//             <div style="max-width: 680px; margin: 0 auto; background: #ffffff; border: 1px solid #dfeaf3; border-radius: 12px; overflow: hidden;">
+//                 <div style="background: linear-gradient(135deg, #06283d 0%, #0c4a6e 100%); padding: 22px 28px; text-align: center;">
+//                     <img src="cid:apexpeak-logo" alt="Apex Peak Swimming Academy" style="max-width: 180px; height: auto; display: block; margin: 0 auto 10px; border-radius: 14px; background: #ffffff; padding: 8px;" />
+//                     <div style="font-size: 24px; font-weight: 700; color: #ffffff; letter-spacing: 0.5px;">Apex Peak Swimming Academy</div>
+//                 </div>
+//                 <div style="padding: 28px;">
+//                     <h2 style="margin: 0 0 18px; color: #0a2e4d; font-size: 24px;">New Contact Message</h2>
+//                     <p style="margin: 0 0 18px; color: #314b63; font-size: 16px;">A new message was submitted through the Apex Peak contact form.</p>
+//                     <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse;">
+//                         <tr><td style="padding: 8px 0; color: #0d1b2a; font-weight: 700; width: 150px;">Name</td><td style="padding: 8px 0; color: #24384d;">${fullName}</td></tr>
+//                         <tr><td style="padding: 8px 0; color: #0d1b2a; font-weight: 700;">Email</td><td style="padding: 8px 0; color: #24384d;">${email}</td></tr>
+//                         <tr><td style="padding: 8px 0; color: #0d1b2a; font-weight: 700;">Phone</td><td style="padding: 8px 0; color: #24384d;">${phone || "Not provided"}</td></tr>
+//                         <tr><td style="padding: 8px 0; color: #0d1b2a; font-weight: 700;">Program / Service</td><td style="padding: 8px 0; color: #24384d;">${program || "Not provided"}</td></tr>
+//                         <tr><td style="padding: 8px 0; color: #0d1b2a; font-weight: 700;">Subject</td><td style="padding: 8px 0; color: #24384d;">${subject}</td></tr>
+//                     </table>
+//                     <div style="margin-top: 20px; padding-top: 18px; border-top: 1px solid #dfeaf3;">
+//                         <div style="font-weight: 700; color: #0d1b2a; margin-bottom: 8px;">Message</div>
+//                         <div style="white-space: pre-line; color: #24384d; line-height: 1.6;">${message}</div>
+//                     </div>
+//                 </div>
+//             </div>
+//         </div>
+//     `;
+
+//     const confirmationHtml = `
+//         <div style="font-family: Arial, sans-serif; background: #f4f8fb; padding: 24px; color: #0d1b2a;">
+//             <div style="max-width: 680px; margin: 0 auto; background: #ffffff; border: 1px solid #dfeaf3; border-radius: 12px; overflow: hidden;">
+//                 <div style="background: linear-gradient(135deg, #06283d 0%, #0c4a6e 100%); padding: 22px 28px; text-align: center;">
+//                     <img src="cid:apexpeak-logo" alt="Apex Peak Swimming Academy" style="max-width: 180px; height: auto; display: block; margin: 0 auto 10px; border-radius: 14px; background: #ffffff; padding: 8px;" />
+//                     <div style="font-size: 24px; font-weight: 700; color: #ffffff; letter-spacing: 0.5px;">Apex Peak Swimming Academy</div>
+//                 </div>
+//                 <div style="padding: 28px;">
+//                     <h2 style="margin: 0 0 18px; color: #0a2e4d; font-size: 24px;">Thank You for Contacting Us</h2>
+//                     <p style="font-size: 16px; line-height: 1.6; color: #24384d; margin: 0 0 16px;">Hi ${fullName},</p>
+//                     <p style="font-size: 16px; line-height: 1.6; color: #24384d; margin: 0 0 20px;">Thank you for contacting Apex Peak Swimming Academy. We received your message and will get back to you within 24 hours.</p>
+//                     <p style="font-size: 16px; line-height: 1.6; color: #24384d; margin: 0 0 18px;">Our team is dedicated to helping you find the right swimming program or support for your goals.</p>
+//                     <div style="background: #f5fafc; border: 1px solid #dfeaf3; border-radius: 10px; padding: 16px; margin-top: 18px;">
+//                         <div style="font-size: 15px; color: #0d1b2a; font-weight: 700; margin-bottom: 8px;">Contact Information</div>
+//                         <div style="font-size: 15px; line-height: 1.8; color: #24384d;">Phone: ${academyContactInfo.phone}<br>Email: ${academyContactInfo.email}</div>
+//                     </div>
+//                     <p style="font-size: 14px; line-height: 1.6; color: #51677d; margin: 20px 0 0;">Warm regards,<br>Apex Peak Swimming Academy</p>
+//                 </div>
+//             </div>
+//         </div>
+//     `;
+
+//     const mailOptions = {
+//         from: process.env.SMTP_FROM || process.env.SMTP_USER,
+//         to: RECEIVER_EMAIL,
+//         replyTo: email,
+//         subject: `Apex Peak Contact Form: ${subject}`,
+//         text: mailText,
+//         html: academyHtml,
+//         attachments: [
+//             {
+//                 filename: "apex-logo.jpeg",
+//                 path: apexLogoPath,
+//                 cid: "apexpeak-logo"
+//             }
+//         ]
+//     };
+
+//     try {
+//         await transporter.sendMail(mailOptions);
+//         await transporter.sendMail({
+//             from: process.env.SMTP_FROM || process.env.SMTP_USER,
+//             to: email,
+//             replyTo: RECEIVER_EMAIL,
+//             subject: "Apex Peak Swimming Academy - We received your message",
+//             text: [
+//                 `Hi ${fullName},`,
+//                 "",
+//                 "Thank you for contacting Apex Peak Swimming Academy. We received your message and will get back to you within 24 hours.",
+//                 "",
+//                 `Phone: ${academyContactInfo.phone}`,
+//                 `Email: ${academyContactInfo.email}`,
+//                 "",
+//                 "Warm regards,",
+//                 "Apex Peak Swimming Academy"
+//             ].join("\n"),
+//             html: confirmationHtml,
+//             attachments: [
+//                 {
+//                     filename: "apex-logo.jpeg",
+//                     path: apexLogoPath,
+//                     cid: "apexpeak-logo"
+//                 }
+//             ]
+//         });
+
+//         return res.status(200).json({
+//             message: "Your message has been sent successfully. We will be in touch shortly."
+//         });
+//     } catch (error) {
+//         console.error("Contact email send failed:", error);
+
+//         return res.status(500).json({
+//             message: "We could not send your message right now. Please try again later."
+//         });
+//     }
+// });
+
+
+
+app.post("/api/contact", async (req, res) => {
+    const body = req.body || {};
+    const {
+        firstName,
+        lastName,
+        email,
+        phone,
+        program,
+        subject,
+        message
+    } = body;
+
+    if (!firstName || !lastName || !email || !subject || !message) {
+        return res.status(400).json({
+            message: "Please complete all required contact fields before submitting."
+        });
+    }
+
+    if (!emailRegex.test(email)) {
+        return res.status(400).json({
+            message: "Please enter a valid email address."
+        });
+    }
+
+    if (!RECEIVER_EMAIL) {
+        return res.status(500).json({
+            message: "Contact email recipient is not configured. Set RECEIVER_EMAIL in your environment variables."
+        });
+    }
+
+    if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
+        return res.status(500).json({
+            message: "SMTP email settings are not configured. Please add SMTP_HOST, SMTP_USER, and SMTP_PASS in your environment variables."
+        });
+    }
+
+    const fullName = `${firstName} ${lastName}`.trim();
+
+    // Safely escape user-submitted text before placing it inside HTML email.
+    const escapeHtml = (value) => {
+        return String(value || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#039;");
+    };
+
+    const safeFirstName = escapeHtml(firstName);
+    const safeLastName = escapeHtml(lastName);
+    const safeFullName = escapeHtml(fullName);
+    const safeEmail = escapeHtml(email);
+    const safePhone = escapeHtml(phone || "Not provided");
+    const safeProgram = escapeHtml(program || "Not provided");
+    const safeSubject = escapeHtml(subject);
+    const safeMessage = escapeHtml(message).replace(/\n/g, "<br>");
+
+    const mailText = [
+        `Name: ${fullName}`,
+        `Email: ${email}`,
+        `Phone: ${phone || "Not provided"}`,
+        `Program: ${program || "Not provided"}`,
+        `Subject: ${subject}`,
+        "",
+        "Message:",
+        message
+    ].join("\n");
+
+    try {
+        // Email sent to Apex Peak.
+        await transporter.sendMail({
+            from: process.env.SMTP_FROM || process.env.SMTP_USER,
+            to: RECEIVER_EMAIL,
+            replyTo: email,
+            subject: `Apex Peak Contact Form: ${subject}`,
+            text: mailText,
+            html: `
+                <div style="font-family: Arial, sans-serif; max-width: 650px; margin: 0 auto; color: #333; line-height: 1.6;">
+                    <div style="text-align: center; padding: 20px 0; border-bottom: 1px solid #ddd;">
+                        <img
+                            src="cid:apexpeaklogo"
+                            alt="Apex Peak Swimming Academy"
+                            style="max-width: 220px; height: auto;"
+                        >
+                    </div>
+
+                    <div style="padding: 25px 10px;">
+                        <h2 style="color: #0d6efd; margin-bottom: 20px;">
+                            New Contact Form Message
+                        </h2>
+
+                        <p><strong>Name:</strong> ${safeFullName}</p>
+                        <p><strong>Email:</strong> ${safeEmail}</p>
+                        <p><strong>Phone:</strong> ${safePhone}</p>
+                        <p><strong>Program:</strong> ${safeProgram}</p>
+                        <p><strong>Subject:</strong> ${safeSubject}</p>
+
+                        <div style="margin-top: 25px;">
+                            <p><strong>Message:</strong></p>
+
+                            <div style="background: #f5f5f5; padding: 15px; border-radius: 8px;">
+                                ${safeMessage}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="padding: 20px; background: #f5f5f5; text-align: center; font-size: 13px; color: #666;">
+                        <p style="margin: 0;">
+                            Apex Peak Swimming Academy
+                        </p>
+                        <p style="margin: 5px 0 0;">
+                            Contact form notification
+                        </p>
+                    </div>
+                </div>
+            `,
+            attachments: [
+                {
+                    filename: "apex-logo.jpeg",
+                    path: path.join(__dirname, "..", "images", "hero", "apex-logo.jpeg"),
+                    cid: "apexpeaklogo"
+                }
+            ]
+        });
+
+        // Automatic confirmation email sent back to the person who submitted the form.
+        try {
+            await transporter.sendMail({
+                from: process.env.SMTP_FROM || process.env.SMTP_USER,
+                to: email,
+                subject: "Thank You for Contacting Apex Peak Swimming Academy",
+                text: [
+                    `Hello ${fullName},`,
+                    "",
+                    "Thank you for contacting Apex Peak Swimming Academy.",
+                    "",
+                    "We have received your message and will get back to you within 24 hours.",
+                    "",
+                    "Here is a copy of the information you submitted:",
+                    `Name: ${fullName}`,
+                    `Email: ${email}`,
+                    `Phone: ${phone || "Not provided"}`,
+                    `Program: ${program || "Not provided"}`,
+                    `Subject: ${subject}`,
+                    "",
+                    "Message:",
+                    message,
+                    "",
+                    "Thank you,",
+                    "Apex Peak Swimming Academy"
+                ].join("\n"),
+                html: `
+                    <div style="font-family: Arial, sans-serif; max-width: 650px; margin: 0 auto; color: #333; line-height: 1.6;">
+                        <div style="text-align: center; padding: 20px 0; border-bottom: 1px solid #ddd;">
+                            <img
+                                src="cid:apexpeaklogo"
+                                alt="Apex Peak Swimming Academy"
+                                style="max-width: 220px; height: auto;"
+                            >
+                        </div>
+
+                        <div style="padding: 25px 10px;">
+                            <h2 style="color: #0d6efd; margin-bottom: 20px;">
+                                Thank You for Contacting Us
+                            </h2>
+
+                            <p>Hello ${safeFirstName},</p>
+
+                            <p>
+                                Thank you for contacting
+                                <strong>Apex Peak Swimming Academy</strong>.
+                            </p>
+
+                            <p>
+                                We have received your message and will get back to you
+                                within <strong>24 hours</strong>.
+                            </p>
+
+                            <div style="margin-top: 25px;">
+                                <h3 style="color: #333;">
+                                    Your Submitted Information
+                                </h3>
+
+                                <p><strong>Name:</strong> ${safeFullName}</p>
+                                <p><strong>Email:</strong> ${safeEmail}</p>
+                                <p><strong>Phone:</strong> ${safePhone}</p>
+                                <p><strong>Program:</strong> ${safeProgram}</p>
+                                <p><strong>Subject:</strong> ${safeSubject}</p>
+
+                                <p style="margin-top: 20px;">
+                                    <strong>Message:</strong>
+                                </p>
+
+                                <div style="background: #f5f5f5; padding: 15px; border-radius: 8px;">
+                                    ${safeMessage}
+                                </div>
+                            </div>
+
+                            <p style="margin-top: 30px;">
+                                Thank you for choosing Apex Peak Swimming Academy.
+                            </p>
+
+                            <p>
+                                <strong>Apex Peak Swimming Academy</strong>
+                            </p>
+                        </div>
+
+                        <div style="padding: 20px; background: #f5f5f5; text-align: center; font-size: 13px; color: #666;">
+                            <p style="margin: 0;">
+                                Apex Peak Swimming Academy
+                            </p>
+                        </div>
+                    </div>
+                `,
+                attachments: [
+                    {
+                        filename: "apex-logo.jpeg",
+                        path: path.join(__dirname, "..", "images", "hero", "apex-logo.jpeg"),
+                        cid: "apexpeaklogo"
+                    }
+                ]
+            });
+        } catch (confirmationError) {
+            // The main contact email was already sent successfully.
+            // If the confirmation email fails, log the error but don't
+            // tell the visitor that the entire submission failed.
+            console.error("Contact confirmation email failed:", confirmationError);
+        }
+
+        return res.status(200).json({
+            message: "Message sent successfully."
+        });
+
+    } catch (error) {
+        console.error("Contact email send failed:", error);
+
+        return res.status(500).json({
+            message: "We could not send your message right now. Please try again later."
+        });
+    }
+});
+
 app.post("/api/test", (req, res) => {
     console.log(req.body);
 
@@ -138,31 +583,20 @@ app.post("/api/test-registration", (req, res) => {
     });
 });
 
-app.post("/api/registrations", (req, res) => {
+app.post("/api/registrations", upload.fields([
+    { name: "swimmer_photo", maxCount: 1 },
+    { name: "health_declaration_doc", maxCount: 1 }
+]), (req, res) => {
     const body = req.body || {};
     const errors = {};
-
-    const requiredFields = [
-        "participant_type",
-        "full_name",
-        "date_of_birth",
-        "age",
-        "parent_name",
-        "relationship",
-        "phone",
-        "email",
-        "emergency_name",
-        "emergency_relationship",
-        "emergency_phone",
-        "health_declaration",
-        "photo_consent",
-        "emergency_medical_consent",
-        "acknowledgement_risk",
-        "liability_waiver",
-        "declaration_agree",
-        "parent_signature",
-        "today_date"
-    ];
+    const swimmerPhotoFile = req.files && req.files.swimmer_photo && req.files.swimmer_photo[0];
+    const declarationDocFile = req.files && req.files.health_declaration_doc && req.files.health_declaration_doc[0];
+    const normalizedBody = {
+        ...body,
+        date_of_birth: body.date_of_birth || body.dob || "",
+        ...(swimmerPhotoFile ? { swimmer_photo: `/uploads/${swimmerPhotoFile.filename}` } : {}),
+        ...(declarationDocFile ? { health_declaration_doc: `/uploads/health-declarations/${declarationDocFile.filename}` } : {})
+    };
 
     const criticalFields = [
         "participant_type",
@@ -184,17 +618,17 @@ app.post("/api/registrations", (req, res) => {
     ];
 
     criticalFields.forEach((fieldName) => {
-        const value = body[fieldName];
+        const value = normalizedBody[fieldName];
         if (!value || (typeof value === "string" && value.trim() === "")) {
             errors[fieldName] = "This field is required.";
         }
     });
 
-    if (body.email && !emailRegex.test(body.email)) {
+    if (normalizedBody.email && !emailRegex.test(normalizedBody.email)) {
         errors.email = "Please enter a valid email address.";
     }
 
-    if (body.password && body.password.length < 8) {
+    if (normalizedBody.password && normalizedBody.password.length < 8) {
         errors.password = "Password must be at least 8 characters long.";
     }
 
@@ -206,40 +640,40 @@ app.post("/api/registrations", (req, res) => {
     }
 
     const payload = {
-        participant_type: body.participant_type || "",
-        swimmer_photo: typeof body.swimmer_photo === "object" && body.swimmer_photo !== null ? JSON.stringify(body.swimmer_photo) : (typeof body.swimmer_photo === "string" ? body.swimmer_photo : ""),
-        full_name: body.full_name || "",
-        date_of_birth: body.date_of_birth || body.dob || "",
-        age: body.age !== undefined && body.age !== null && body.age !== "" ? Number(body.age) : null,
-        gender: body.gender || "",
-        home_address: body.home_address || "",
-        school: body.school || "",
-        parent_name: body.parent_name || "",
-        relationship: body.relationship || "",
-        phone: body.phone || "",
-        email: body.email || "",
-        available_days: normalizeArray(body.available_days),
-        emergency_name: body.emergency_name || "",
-        emergency_relationship: body.emergency_relationship || "",
-        emergency_phone: body.emergency_phone || "",
-        experience: normalizeArray(body.experience),
-        experience_other: body.experience_other || "",
-        medical_conditions: normalizeArray(body.medical_conditions),
-        medical_other: body.medical_other || "",
-        medical_details: body.medical_details || "",
-        current_medications: body.current_medications || "",
-        physician: body.physician || "",
-        physician_phone: body.physician_phone || "",
-        health_declaration: body.health_declaration || "",
-        health_declaration_doc: typeof body.health_declaration_doc === "object" && body.health_declaration_doc !== null ? JSON.stringify(body.health_declaration_doc) : (typeof body.health_declaration_doc === "string" ? body.health_declaration_doc : ""),
-        photo_consent: body.photo_consent || "",
-        emergency_medical_consent: body.emergency_medical_consent || "",
-        acknowledgement_risk: body.acknowledgement_risk || "",
-        liability_waiver: body.liability_waiver || "",
-        program_policies: normalizeArray(body.program_policies),
-        declaration_agree: body.declaration_agree || "",
-        parent_signature: body.parent_signature || "",
-        today_date: body.today_date || ""
+        participant_type: normalizedBody.participant_type || "",
+        swimmer_photo: typeof normalizedBody.swimmer_photo === "string" ? normalizedBody.swimmer_photo : "",
+        full_name: normalizedBody.full_name || "",
+        date_of_birth: normalizedBody.date_of_birth || normalizedBody.dob || "",
+        age: normalizedBody.age !== undefined && normalizedBody.age !== null && normalizedBody.age !== "" ? Number(normalizedBody.age) : null,
+        gender: normalizedBody.gender || "",
+        home_address: normalizedBody.home_address || "",
+        school: normalizedBody.school || "",
+        parent_name: normalizedBody.parent_name || "",
+        relationship: normalizedBody.relationship || "",
+        phone: normalizedBody.phone || "",
+        email: normalizedBody.email || "",
+        available_days: normalizeArray(normalizedBody.available_days),
+        emergency_name: normalizedBody.emergency_name || "",
+        emergency_relationship: normalizedBody.emergency_relationship || "",
+        emergency_phone: normalizedBody.emergency_phone || "",
+        experience: normalizeArray(normalizedBody.experience),
+        experience_other: normalizedBody.experience_other || "",
+        medical_conditions: normalizeArray(normalizedBody.medical_conditions),
+        medical_other: normalizedBody.medical_other || "",
+        medical_details: normalizedBody.medical_details || "",
+        current_medications: normalizedBody.current_medications || "",
+        physician: normalizedBody.physician || "",
+        physician_phone: normalizedBody.physician_phone || "",
+        health_declaration: normalizedBody.health_declaration || "",
+        health_declaration_doc: typeof normalizedBody.health_declaration_doc === "string" ? normalizedBody.health_declaration_doc : "",
+        photo_consent: normalizedBody.photo_consent || "",
+        emergency_medical_consent: normalizedBody.emergency_medical_consent || "",
+        acknowledgement_risk: normalizedBody.acknowledgement_risk || "",
+        liability_waiver: normalizedBody.liability_waiver || "",
+        program_policies: normalizeArray(normalizedBody.program_policies),
+        declaration_agree: normalizedBody.declaration_agree || "",
+        parent_signature: normalizedBody.parent_signature || "",
+        today_date: normalizedBody.today_date || ""
     };
 
     const year = new Date().getFullYear();
@@ -350,7 +784,7 @@ app.post("/api/registrations", (req, res) => {
 
     insertRegistration.run(registrationValues);
 
-    res.status(201).json({
+    return res.status(201).json({
         message: "Registration saved successfully!",
         reference_number: referenceNumber
     });
@@ -423,6 +857,11 @@ app.delete("/api/registrations/:id", requireAdmin, (req, res) => {
     });
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, "0.0.0.0", () => {
     console.log(`Apex Peak backend running on port ${PORT}`);
+});
+
+server.on("error", (error) => {
+    console.error("Apex Peak server failed to start:", error);
+    process.exit(1);
 });

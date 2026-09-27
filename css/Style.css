@@ -504,6 +504,16 @@ p {
     transform: scale(1.02);
 }
 
+#programs .adult-swimming-image {
+
+    transform: rotate(-0deg) scale(1.35);
+    transform-origin: center;
+}
+
+#programs .program-card:hover .adult-swimming-image {
+    transform: rotate(-0deg) scale(1.38);
+}
+
 .program-badge {
     position: absolute;
     top: 15px;
@@ -1179,6 +1189,8 @@ button:focus-visible {
 
 .about-story-image {
     position: relative;
+    max-width: 580px;
+    margin-right: auto;
     padding-right: 1.5rem;
     padding-bottom: 1.5rem;
 }
@@ -1188,8 +1200,9 @@ button:focus-visible {
     z-index: 1;
     display: block;
     width: 100%;
-    min-height: 480px;
+    height: 520px;
     object-fit: cover;
+    object-position: center 18%;
     border-radius: var(--border-radius-large);
     box-shadow: var(--shadow-medium);
 }
@@ -1400,12 +1413,28 @@ button:focus-visible {
 
 .about-approach-image img {
     display: block;
-    width: 75%;
-    height: 390px;
+    width: 100%;
+    height: 520px;
     object-fit: cover;
+    object-position: center 18%;
     border-radius: var(--border-radius-large);
     transition: transform 0.6s ease;
-    margin-left: auto;
+    margin-left: 0;
+}
+
+.about-approach-image:hover img {
+    transform: scale(1.03);
+}
+
+.swimmer-card-image img {
+    display: block;
+    width: 100%;
+    height: 300px;
+    object-fit: cover;
+    object-position: center;
+    border-radius: var(--border-radius-large);
+    transition: transform 0.6s ease;
+    margin-left: 0;
 }
 
 .about-approach-image:hover img {
@@ -3108,6 +3137,8 @@ button:focus-visible {
 
 .contact-hero-image {
     position: relative;
+    max-width: 580px;
+    margin-left: auto;
     padding: 1rem;
 }
 
@@ -3138,8 +3169,9 @@ button:focus-visible {
     z-index: 1;
     display: block;
     width: 100%;
-    min-height: 480px;
+    height: 520px;
     object-fit: cover;
+    object-position: center 18%;
     border-radius: var(--border-radius-large);
     box-shadow: var(--shadow-large);
 }
@@ -3358,6 +3390,8 @@ button:focus-visible {
    ========================================================= */
 
 .contact-form-card {
+    max-width: 820px;
+    margin: 0 auto;
     padding: 2.5rem;
     border: 1px solid rgba(6, 40, 61, 0.07);
     border-radius: var(--border-radius-large);
@@ -3367,6 +3401,12 @@ button:focus-visible {
 
 .contact-form-heading {
     margin-bottom: 2rem;
+    text-align: center;
+}
+
+.contact-form-card form {
+    max-width: 680px;
+    margin: 0 auto;
 }
 
 .contact-form-heading h2 {
@@ -3475,11 +3515,12 @@ select.contact-form-control {
 
 .contact-form-status {
     display: none;
-    margin-top: 1.25rem;
-    padding: 0.9rem 1rem;
+    margin-top: 1rem;
+    padding: 0.7rem 0.9rem;
     border-radius: 10px;
-    font-size: 0.8rem;
-    line-height: 1.6;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    font-weight: 600;
 }
 
 .contact-form-status.show {
@@ -3487,15 +3528,17 @@ select.contact-form-control {
 }
 
 .contact-form-status.success {
-    border: 1px solid rgba(25, 135, 84, 0.2);
+    border: 1px solid rgba(25, 135, 84, 0.18);
     background: rgba(25, 135, 84, 0.08);
     color: #146c43;
+    box-shadow: 0 8px 20px rgba(25, 135, 84, 0.05);
 }
 
 .contact-form-status.error {
-    border: 1px solid rgba(220, 53, 69, 0.2);
+    border: 1px solid rgba(220, 53, 69, 0.18);
     background: rgba(220, 53, 69, 0.08);
     color: #b02a37;
+    box-shadow: 0 8px 20px rgba(220, 53, 69, 0.04);
 }
 
 
@@ -3761,6 +3804,8 @@ select.contact-form-control {
 
 .enrollment-hero-image {
     position: relative;
+    max-width: 580px;
+    margin-left: auto;
     min-height: 520px;
     overflow: hidden;
     border-radius: var(--border-radius-large);
@@ -3769,10 +3814,11 @@ select.contact-form-control {
 
 .enrollment-hero-image img {
     width: 100%;
-    height: 100%;
+    height: 520px;
     min-height: 520px;
     object-fit: cover;
     display: block;
+    border-radius: var(--border-radius-large);
 }
 
 .enrollment-hero-badge {
@@ -3891,18 +3937,20 @@ select.contact-form-control {
 
 .assessment-expect-image {
     position: relative;
+    max-width: 580px;
     overflow: hidden;
-    min-height: 500px;
+    min-height: 520px;
     border-radius: var(--border-radius-large);
     box-shadow: var(--shadow-medium);
 }
 
 .assessment-expect-image img {
     width: 100%;
-    height: 100%;
-    min-height: 500px;
+    height: 520px;
+    min-height: 520px;
     object-fit: cover;
     display: block;
+    border-radius: var(--border-radius-large);
 }
 
 .assessment-expect-content {

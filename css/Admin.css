@@ -143,6 +143,54 @@
     text-decoration: underline;
 }
 
+#registrationViewerPage .registration-scroll-top-button {
+    position: fixed;
+    right: 22px;
+    bottom: 26px;
+    z-index: 1050;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 18px;
+    border: none;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #087ea4 0%, #0a9ec8 100%);
+    color: #ffffff;
+    box-shadow: 0 12px 24px rgba(8, 126, 164, 0.28);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(14px);
+    transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s ease;
+}
+
+#registrationViewerPage .registration-scroll-top-button.is-visible {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+
+#registrationViewerPage .registration-scroll-top-button:hover,
+#registrationViewerPage .registration-scroll-top-button:focus-visible {
+    background: linear-gradient(135deg, #066888 0%, #077da7 100%);
+    box-shadow: 0 14px 30px rgba(8, 126, 164, 0.36);
+}
+
+#registrationViewerPage .registration-scroll-top-button i {
+    font-size: 1.05rem;
+}
+
+@media (max-width: 576px) {
+    #registrationViewerPage .registration-scroll-top-button {
+        right: 14px;
+        bottom: 18px;
+        padding: 10px 14px;
+    }
+
+    #registrationViewerPage .registration-scroll-top-button span {
+        display: none;
+    }
+}
+
 /* =========================================
    PRINTING / PDF EXPORT
    ========================================= */
@@ -165,6 +213,7 @@
     .modal-footer .btn-outline-primary,
     #registrationViewerPage #closeRegistrationViewerButton,
     #registrationViewerPage #printRegistrationViewerButton,
+    #registrationViewerPage #scrollToTopRegistrationButton,
     #registrationViewerPage .registration-form-header .d-flex.gap-2 {
         display: none !important;
     }
@@ -381,7 +430,23 @@
 }
 
 .admin-toolbar {
-    align-items: center;
+    align-items: flex-end;
+    gap: 12px;
+}
+
+.admin-toolbar > [class*="col-"] {
+    display: flex;
+    align-items: flex-end;
+}
+
+.admin-toolbar .form-control,
+.admin-toolbar .form-select,
+.admin-toolbar .btn {
+    height: 38px;
+}
+
+.admin-toolbar .btn {
+    white-space: nowrap;
 }
 
 .admin-registration-table {
