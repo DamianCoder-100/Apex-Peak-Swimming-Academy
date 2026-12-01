@@ -9,6 +9,7 @@ db.exec(`
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         status TEXT DEFAULT 'pending',
         reference_number TEXT UNIQUE,
+        submission_key TEXT UNIQUE,
 
         participant_type TEXT,
         swimmer_photo TEXT,
@@ -58,5 +59,55 @@ const hasReferenceNumberColumn = registrationColumns.some((column) => column.nam
 if (!hasReferenceNumberColumn) {
     db.exec("ALTER TABLE registrations ADD COLUMN reference_number TEXT");
 }
+
+const referenceNumberIndexes = db.prepare("PRAGMA index_list(registrations)").all();
+const hasUniqueReferenceNumberIndex = referenceNumberIndexes.some((index) => {
+    if (!index.unique) {
+        return false;
+    }
+
+    const escapedIndexName = index.name.replace(/"/g, '""');
+    const indexedColumns = db.prepare(`PRAGMA index_info("${escapedIndexName}")`).all();
+
+    return indexedColumns.length === 1 && indexedColumns[0].name === "reference_number";
+});
+
+if (!hasUniqueReferenceNumberIndex) {
+    db.exec(`
+        CREATE UNIQUE INDEX registrations_reference_number_unique
+        ON registrations(reference_number)
+    `);
+}
+
+const hasSubmissionKeyColumn = registrationColumns.some((column) => column.name === "submission_key");
+if (!hasSubmissionKeyColumn) {
+    db.exec("ALTER TABLE registrations ADD COLUMN submission_key TEXT");
+}
+
+const hasUniqueSubmissionKeyIndex = db.prepare("PRAGMA index_list(registrations)").all().some((index) => {
+    if (!index.unique) {
+        return false;
+    }
+
+    const escapedIndexName = index.name.replace(/"/g, '""');
+    const indexedColumns = db.prepare(`PRAGMA index_info("${escapedIndexName}")`).all();
+
+    return indexedColumns.length === 1 && indexedColumns[0].name === "submission_key";
+});
+
+if (!hasUniqueSubmissionKeyIndex) {
+    db.exec(`
+        CREATE UNIQUE INDEX registrations_submission_key_unique
+        ON registrations(submission_key)
+    `);
+}
+
+db.exec(`
+    CREATE TABLE IF NOT EXISTS registration_reference_reservations (
+        submission_key TEXT PRIMARY KEY,
+        reference_number TEXT NOT NULL UNIQUE,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+`);
 
 module.exports = db;

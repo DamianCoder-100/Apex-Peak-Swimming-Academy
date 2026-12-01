@@ -4,7 +4,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Registration | Apex Peak Swimming Academy</title> <!-- Google Fonts -->
+    <title>Registration | Apex Peak Swimming Academy</title>
+     <!-- Favicon -->
+    <link rel="icon" type="image/png" href="images/hero/apex-logo.jpeg">
+     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -20,7 +23,7 @@
     <link rel="stylesheet" href="css/Responsive.css">
     <link rel="stylesheet" href="css/Registration.css">
 </head>
-
+ 
 <body> <!-- Dynamic Navbar -->
     <div id="navbar-container"></div>
     <main> <!-- Registration Header -->
@@ -336,33 +339,32 @@
     </main>
 
     <div class="modal fade" id="registrationSuccessModal" tabindex="-1" aria-labelledby="registrationSuccessModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-dialog modal-sm modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header border-0 pb-0">
-                    <h5 class="modal-title text-success fw-bold" id="registrationSuccessModalLabel">Registration submitted successfully.</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <h5 class="modal-title text-success fw-bold" id="registrationSuccessModalLabel">Registration Submitted Successfully!</h5>
                 </div>
                 <div class="modal-body">
-                    <div class="alert alert-success mb-3">
-                        <div class="fw-bold">Reference Number: <span id="registrationSuccessReferenceNumber">N/A</span></div>
-                    </div>
-                    <p class="mb-2">Registration submitted successfully.</p>
-                    <p class="mb-3">Please save this reference number because it will be needed to view or make changes to the registration later.</p>
+                    <p>Your registration form has been sent successfully. Thank you for choosing Apex Peak Swimming Academy.</p>
+                    <p class="mb-0"><strong>Reference number:</strong> <span id="registrationReferenceNumber"></span></p>
                 </div>
-                <div class="modal-footer border-0 pt-0">
-                    <button type="button" class="btn btn-outline-secondary" data-action="cancel">Cancel</button>
-                    <button type="button" class="btn btn-outline-primary" data-action="edit">Edit Registration</button>
-                    <button type="button" class="btn btn-primary" data-action="print">Print Form</button>
+                <div class="modal-footer registration-success-modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-outline-secondary" data-action="registration-edit">Edit</button>
+                    <button type="button" class="btn btn-outline-primary" data-action="registration-print">Print</button>
+                    <button type="button" class="btn btn-primary" data-action="registration-ok">Close</button>
                 </div>
             </div>
         </div>
     </div>
 
     <!-- Dynamic Footer -->
-    <div id="footer-container"></div> <!-- Bootstrap JS -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"> </script>
+    <div id="footer-container"></div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
+
     <!-- Website JavaScript -->
-    <script src="javascript/main.js"></script>
+    <script src="javascript/main.js" defer></script>
 </body>
 
 </html>

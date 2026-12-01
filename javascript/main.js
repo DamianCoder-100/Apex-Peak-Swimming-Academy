@@ -8,24 +8,67 @@
    LOAD HTML COMPONENTS
 ========================================== */
 
+const isFileProtocol = window.location.protocol === "file:";
+const API_BASE_URL = "http://localhost:5000";
+
+async function fetchJson(path, options = {}) {
+    if (isFileProtocol) {
+        throw new Error("Open this project through a local HTTP server (for example: python -m http.server 8000) because file:// pages cannot load shared components or call the backend reliably.");
+    }
+
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+        headers: {
+            "Accept": "application/json",
+            ...(options.headers || {})
+        },
+        ...options
+    });
+
+    if (!response.ok) {
+        const errorText = await response.text().catch(() => "");
+        throw new Error(errorText || `Request failed: ${path}`);
+    }
+
+    return response;
+}
+
 async function loadComponent(elementId, filePath) {
     const container = document.getElementById(elementId);
 
     if (!container) {
-        return;    
+        return;
+    }
+
+    const normalizedPath = /^https?:\/\//.test(filePath)
+        ? filePath
+        : filePath.startsWith("./")
+            ? filePath
+            : filePath.startsWith("/")
+                ? `.${filePath}`
+                : `./${filePath}`;
+
+    if (isFileProtocol) {
+        console.error("This page must be served over HTTP to load shared HTML components.");
+        container.innerHTML = '<div class="alert alert-warning mt-3">Please open this page through a local HTTP server to load the navigation and footer.</div>';
+        return;
     }
 
     try {
-        const response = await fetch(filePath);
+        const response = await fetch(normalizedPath, { cache: "no-store" });
 
         if (!response.ok) {
-            throw new Error(`Unable to load component: ${filePath}`);
+            throw new Error(`Unable to load component: ${normalizedPath}`);
         }
 
         const html = await response.text();
         container.innerHTML = html;
     } catch (error) {
         console.error(error);
+        container.innerHTML = `
+            <div class="alert alert-warning mt-3" role="alert">
+                Unable to load the shared component for this page. Please refresh while the site is being served over HTTP.
+            </div>
+        `;
     }
 }
 
@@ -35,7 +78,7 @@ async function loadComponent(elementId, filePath) {
 ========================================== */
 
 async function loadNavbar() {
-    await loadComponent("navbar-container", "components/navbar.html");
+    await loadComponent("navbar-container", "./components/navbar.html");
 }
 
 
@@ -44,7 +87,7 @@ async function loadNavbar() {
 ========================================== */
 
 async function loadFooter() {
-    await loadComponent("footer-container", "components/footer.html");
+    await loadComponent("footer-container", "./components/footer.html");
 }
 
 
@@ -291,182 +334,93 @@ function populateRegistrationFormFromPayload(form, payload) {
             return;
         }
 
+        if (field.type === "file") {
+            return;
+        }
+
         field.value = value;
     });
 }
 
-function showRegistrationSuccessModal(payload, referenceNumber) {
-    const form = document.getElementById("registrationForm");
+function getRegistrationSuccessModalInstance(modal) {
+    if (typeof bootstrap !== "undefined" && bootstrap.Modal) {
+        return bootstrap.Modal.getOrCreateInstance(modal, { backdrop: "static", keyboard: false });
+    }
+
+    return {
+        show() {
+            modal.classList.add("registration-success-modal-fallback", "show");
+            modal.removeAttribute("aria-hidden");
+            modal.setAttribute("aria-modal", "true");
+            document.body.classList.add("registration-success-modal-open");
+        },
+        hide() {
+            modal.classList.remove("registration-success-modal-fallback", "show");
+            modal.setAttribute("aria-hidden", "true");
+            modal.removeAttribute("aria-modal");
+            document.body.classList.remove("registration-success-modal-open");
+            modal.dispatchEvent(new Event("hidden.bs.modal"));
+        }
+    };
+}
+
+function showRegistrationSuccessModal(referenceNumber) {
     const modal = document.getElementById("registrationSuccessModal");
 
-    if (!form || !modal) {
+    if (!modal) {
+        throw new Error("The registration success modal is unavailable.");
+    }
+
+    const referenceNumberElement = modal.querySelector("#registrationReferenceNumber");
+    if (!referenceNumberElement) {
+        throw new Error("The registration reference number display is unavailable.");
+    }
+
+    referenceNumberElement.textContent = referenceNumber;
+    getRegistrationSuccessModalInstance(modal).show();
+}
+
+function setupRegistrationSuccessActions(form) {
+    const modal = document.getElementById("registrationSuccessModal");
+    if (!modal || modal.dataset.actionsAttached === "true") {
         return;
     }
 
-    const referenceElement = document.getElementById("registrationSuccessReferenceNumber");
-    if (referenceElement) {
-        referenceElement.textContent = referenceNumber || "N/A";
-    }
+    const modalInstance = getRegistrationSuccessModalInstance(modal);
+    const editButton = modal.querySelector('[data-action="registration-edit"]');
+    const printButton = modal.querySelector('[data-action="registration-print"]');
+    const okButton = modal.querySelector('[data-action="registration-ok"]');
 
-    const bootstrapModal = typeof bootstrap !== "undefined" && bootstrap.Modal ? bootstrap.Modal.getOrCreateInstance(modal) : null;
-    if (!bootstrapModal) {
-        return;
-    }
-
-    const resetRegistrationFormAfterModalClose = () => {
-        form.reset();
-        clearFormErrors(form);
-        window.scrollTo({ top: 0, behavior: "auto" });
-    };
-
-    modal.addEventListener("hidden.bs.modal", resetRegistrationFormAfterModalClose, { once: true });
-
-    const cancelButton = modal.querySelector('[data-action="cancel"]');
-    if (cancelButton) {
-        cancelButton.type = "button";
-        cancelButton.onclick = () => {
-            resetRegistrationFormAfterModalClose();
-            bootstrapModal.hide();
-        };
-    }
-
-    const editButton = modal.querySelector('[data-action="edit"]');
-    if (editButton) {
-        editButton.type = "button";
-        editButton.onclick = () => {
-            populateRegistrationFormFromPayload(form, payload);
-            bootstrapModal.hide();
-        };
-    }
-
-    const printButton = modal.querySelector('[data-action="print"]');
-    if (printButton) {
-        printButton.type = "button";
-        printButton.onclick = () => {
-            const printWindow = window.open("", "_blank");
-            if (!printWindow) {
-                return;
-            }
-
-            const printableFields = [
-                ["participant_type", "Participant Type"],
-                ["full_name", "Full Name"],
-                ["date_of_birth", "Date of Birth"],
-                ["age", "Age"],
-                ["gender", "Gender"],
-                ["home_address", "Home Address"],
-                ["school", "School"],
-                ["parent_name", "Parent / Guardian Name"],
-                ["relationship", "Relationship"],
-                ["phone", "Phone"],
-                ["email", "Email"],
-                ["emergency_name", "Emergency Contact Name"],
-                ["emergency_relationship", "Emergency Contact Relationship"],
-                ["emergency_phone", "Emergency Contact Phone"],
-                ["experience", "Experience"],
-                ["medical_conditions", "Medical Conditions"],
-                ["current_medications", "Current Medications"],
-                ["physician", "Physician"],
-                ["physician_phone", "Physician Phone"],
-                ["health_declaration", "Health Declaration"],
-                ["photo_consent", "Photo Consent"],
-                ["emergency_medical_consent", "Emergency Medical Consent"],
-                ["acknowledgement_risk", "Acknowledgement of Risk"],
-                ["liability_waiver", "Liability Waiver"],
-                ["program_policies", "Program Policies"],
-                ["declaration_agree", "Declaration"],
-                ["parent_signature", "Parent Signature"],
-                ["today_date", "Today's Date"]
-            ];
-
-            const rows = printableFields
-                .map(([key, label]) => {
-                    const value = payload[key] ?? "";
-                    return `<tr><th style="text-align:left; padding:8px 12px; border-bottom:1px solid #ddd;">${label}</th><td style="padding:8px 12px; border-bottom:1px solid #ddd;">${String(value).replace(/</g, "&lt;").replace(/>/g, "&gt;") || "—"}</td></tr>`;
-                })
-                .join("");
-
-            printWindow.document.write(`
-                <html>
-                    <head>
-                        <title>Registration Summary</title>
-                        <style>
-                            body { font-family: Arial, sans-serif; padding: 24px; color: #111; }
-                            h1 { margin-bottom: 10px; }
-                            table { width: 100%; border-collapse: collapse; }
-                            th, td { vertical-align: top; }
-                            .ref { font-weight: bold; margin-bottom: 16px; }
-                        </style>
-                    </head>
-                    <body>
-                        <h1>Registration submitted successfully.</h1>
-                        <div class="ref">Reference Number: ${referenceNumber || "N/A"}</div>
-                        <table>
-                            ${rows}
-                        </table>
-                    </body>
-                </html>
-            `);
-            printWindow.document.close();
-            printWindow.focus();
-            setTimeout(() => printWindow.print(), 250);
-        };
-    }
-
-    bootstrapModal.show();
-}
-
-
-function normalizeCheckboxValues(fieldName, form) {
-    const selectedValues = Array.from(
-        form.querySelectorAll(`input[name="${fieldName}"]`)
-    )
-        .filter((input) => input.checked)
-        .map((input) => input.value);
-
-    return selectedValues.length > 0 ? selectedValues : "";
-}
-
-function collectRegistrationPayload(form) {
-    const payload = {};
-    const formData = new FormData(form);
-
-    for (const [key, value] of formData.entries()) {
-        if (key === "swimmer_photo") {
-            if (typeof File !== "undefined" && value instanceof File) {
-                payload[key] = value.name || "";
-            } else if (value !== undefined && value !== null) {
-                payload[key] = String(value);
-            }
-            continue;
-        }
-
-        if (key === "available_days" || key === "experience" || key === "medical_conditions" || key === "program_policies") {
-            if (!payload[key]) {
-                payload[key] = [];
-            }
-
-            payload[key].push(value);
-            continue;
-        }
-
-        if (key === "dob") {
-            payload.date_of_birth = value;
-            continue;
-        }
-
-        payload[key] = value;
-    }
-
-    ["available_days", "experience", "medical_conditions", "program_policies"].forEach((fieldName) => {
-        if (payload[fieldName]) {
-            payload[fieldName] = Array.isArray(payload[fieldName])
-                ? payload[fieldName].join(", ")
-                : payload[fieldName];
-        }
+    modal.dataset.actionsAttached = "true";
+    editButton?.addEventListener("click", () => {
+        delete form.dataset.registrationSubmissionKey;
+        modalInstance.hide();
     });
 
-    return payload;
+    printButton?.addEventListener("click", () => {
+        window.print();
+    });
+
+    okButton?.addEventListener("click", () => {
+        modal.addEventListener("hidden.bs.modal", () => {
+            form.reset();
+            clearFormErrors(form);
+            delete form.dataset.registrationSubmissionKey;
+            form.parentElement.querySelector(".form-status-alert")?.remove();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }, { once: true });
+        modalInstance.hide();
+    });
+}
+
+function createRegistrationSubmissionKey() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        return window.crypto.randomUUID();
+    }
+
+    const values = new Uint32Array(4);
+    window.crypto.getRandomValues(values);
+    return Array.from(values, (value) => value.toString(16).padStart(8, "0")).join("");
 }
 
 function validateRegistrationForm(form) {
@@ -526,68 +480,127 @@ async function submitRegistrationForm(event) {
     event.preventDefault();
 
     const form = event.currentTarget;
-    const submitButton = form.querySelector('button[type="submit"]');
-
-    if (!form || !submitButton) {
+    if (form.dataset.registrationSubmitting === "true") {
         return;
     }
 
-    try {
-        clearFormErrors(form);
-        const validationErrors = validateRegistrationForm(form);
+    const validationErrors = validateRegistrationForm(form);
 
-        if (Object.keys(validationErrors).length > 0) {
-            showFormAlert(form, "Please correct the highlighted fields before submitting.", "error");
-            return;
-        }
+    if (Object.keys(validationErrors).length > 0) {
+        showFormAlert(form, "Please correct the highlighted fields before submitting your registration.", "error");
+        return;
+    }
 
+    clearFormErrors(form);
+    const existingAlert = form.parentElement.querySelector(".form-status-alert");
+    existingAlert?.remove();
+
+    const submitButton = form.querySelector('button[type="submit"]');
+    const originalButtonContent = submitButton?.innerHTML;
+
+    form.dataset.registrationSubmissionKey ||= createRegistrationSubmissionKey();
+    form.dataset.registrationSubmitting = "true";
+    if (submitButton) {
         submitButton.disabled = true;
         submitButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Submitting...';
+    }
 
+    try {
         const formData = new FormData(form);
         const dobValue = formData.get("dob");
-
         if (dobValue && !formData.has("date_of_birth")) {
             formData.append("date_of_birth", String(dobValue));
         }
 
-        const response = await fetch("http://localhost:5000/api/registrations", {
+        const response = await fetchJson("/api/registrations", {
             method: "POST",
+            headers: {
+                "Idempotency-Key": form.dataset.registrationSubmissionKey
+            },
             body: formData
         });
-
-        const data = await response.json().catch(() => ({}));
-
-        if (!response.ok) {
-            if (data.errors && Object.keys(data.errors).length > 0) {
-                Object.entries(data.errors).forEach(([fieldName, message]) => {
-                    const field = form.elements[fieldName];
-                    if (field) {
-                        setFieldError(field, message);
-                    }
-                });
-            }
-
-            showFormAlert(form, data.message || "Registration failed. Please try again.", "error");
-            return;
+        const result = await response.json();
+        if (typeof result.reference_number !== "string" || !result.reference_number.trim()) {
+            throw new Error("Your registration was saved, but no reference number was returned. Please contact the academy.");
         }
 
-        const submittedPayload = collectRegistrationPayload(form);
-        const referenceNumber = data.reference_number || "";
-        showRegistrationSuccessModal(submittedPayload, referenceNumber);
+        showRegistrationSuccessModal(result.reference_number.trim());
     } catch (error) {
         console.error(error);
-        showFormAlert(form, "There was a problem submitting your registration. Please try again.", "error");
+        let message = error.message || "There was a problem saving your registration. Please try again.";
+        try {
+            const responseData = JSON.parse(message);
+            message = responseData.message || message;
+        } catch {
+            // Keep the original error message when it is not a JSON response.
+        }
+
+        showFormAlert(form, message, "error");
     } finally {
-        submitButton.disabled = false;
-        submitButton.innerHTML = '<i class="bi bi-check-circle me-2"></i> Submit Registration';
+        delete form.dataset.registrationSubmitting;
+        if (submitButton) {
+            submitButton.disabled = false;
+            submitButton.innerHTML = originalButtonContent;
+        }
+    }
+}
+
+function syncDashboardFilterState() {
+    if (!window.__apexDashboardFilterState) {
+        window.__apexDashboardFilterState = {
+            search: "",
+            status: "all",
+            participantType: "all"
+        };
+    }
+
+    const searchInput = document.getElementById("registrationSearchInput");
+    const statusFilter = document.getElementById("registrationStatusFilter");
+    const participantTypeFilter = document.getElementById("registrationParticipantTypeFilter");
+
+    if (searchInput) {
+        window.__apexDashboardFilterState.search = searchInput.value;
+    }
+
+    if (statusFilter) {
+        window.__apexDashboardFilterState.status = statusFilter.value;
+    }
+
+    if (participantTypeFilter) {
+        window.__apexDashboardFilterState.participantType = participantTypeFilter.value;
+    }
+}
+
+function restoreDashboardFilterState() {
+    const searchInput = document.getElementById("registrationSearchInput");
+    const statusFilter = document.getElementById("registrationStatusFilter");
+    const participantTypeFilter = document.getElementById("registrationParticipantTypeFilter");
+
+    if (!window.__apexDashboardFilterState) {
+        window.__apexDashboardFilterState = {
+            search: "",
+            status: "all",
+            participantType: "all"
+        };
+    }
+
+    if (searchInput) {
+        searchInput.value = window.__apexDashboardFilterState.search;
+    }
+
+    if (statusFilter) {
+        statusFilter.value = window.__apexDashboardFilterState.status;
+    }
+
+    if (participantTypeFilter) {
+        participantTypeFilter.value = window.__apexDashboardFilterState.participantType;
     }
 }
 
 async function fetchRegistrations() {
     const useDemoSession = localStorage.getItem("apexPeakAdminSession") === "true";
 
-    const response = await fetch("http://localhost:5000/api/registrations", {
+    const response = await fetchJson("/api/registrations", {
         credentials: "include",
         headers: {
             "X-Admin-Demo": useDemoSession ? "true" : "false"
@@ -602,6 +615,8 @@ async function fetchRegistrations() {
 }
 
 function renderAdminDashboard(registrations) {
+    syncDashboardFilterState();
+
     const tableBody = document.getElementById("adminRegistrationTableBody");
     const total = document.getElementById("totalRegistrations");
     const approved = document.getElementById("approvedRegistrations");
@@ -725,9 +740,10 @@ function renderAdminDashboard(registrations) {
             const nextStatus = button.dataset.status;
 
             try {
+                syncDashboardFilterState();
                 const useDemoSession = localStorage.getItem("apexPeakAdminSession") === "true";
 
-                const response = await fetch(`http://localhost:5000/api/registrations/${id}/status`, {
+                const response = await fetchJson(`/api/registrations/${id}/status`, {
                     method: "PATCH",
                     credentials: "include",
                     headers: {
@@ -744,6 +760,7 @@ function renderAdminDashboard(registrations) {
                 }
 
                 const refreshed = await fetchRegistrations();
+                restoreDashboardFilterState();
                 renderAdminDashboard(refreshed);
             } catch (error) {
                 console.error(error);
@@ -773,7 +790,14 @@ function renderAdminDashboard(registrations) {
             const isLocalDemoSession = localStorage.getItem("apexPeakAdminSession") === "true";
 
             try {
-                const sessionResponse = await fetch("http://localhost:5000/api/admin/session", {
+                const searchInput = document.getElementById("registrationSearchInput");
+                const statusFilter = document.getElementById("registrationStatusFilter");
+                const participantTypeFilter = document.getElementById("registrationParticipantTypeFilter");
+                const selectedSearch = searchInput ? searchInput.value : "";
+                const selectedStatus = statusFilter ? statusFilter.value : "all";
+                const selectedParticipantType = participantTypeFilter ? participantTypeFilter.value : "all";
+
+                const sessionResponse = await fetchJson("/api/admin/session", {
                     credentials: "include"
                 });
 
@@ -788,7 +812,7 @@ function renderAdminDashboard(registrations) {
                     }
                 }
 
-                const response = await fetch(`http://localhost:5000/api/registrations/${registrationToDeleteId}`, {
+                const response = await fetchJson(`/api/registrations/${registrationToDeleteId}`, {
                     method: "DELETE",
                     credentials: "include",
                     headers: {
@@ -803,8 +827,22 @@ function renderAdminDashboard(registrations) {
                 }
 
                 const refreshed = await fetchRegistrations();
+
+                if (searchInput) searchInput.value = selectedSearch;
+                if (statusFilter) statusFilter.value = selectedStatus;
+                if (participantTypeFilter) participantTypeFilter.value = selectedParticipantType;
+
                 renderAdminDashboard(refreshed);
-                alert(data.message || "Registration deleted successfully.");
+
+                const deleteToast = document.getElementById("adminDeleteToast");
+                const deleteToastBody = document.getElementById("adminDeleteToastBody");
+                if (deleteToast && deleteToastBody) {
+                    deleteToastBody.textContent = data.message || "Registration deleted successfully.";
+                    const toast = bootstrap.Toast.getOrCreateInstance(deleteToast);
+                    toast.show();
+                } else {
+                    alert(data.message || "Registration deleted successfully.");
+                }
 
                 const modal = bootstrap.Modal.getInstance(deleteRegistrationModal);
                 if (modal) {
@@ -1123,7 +1161,7 @@ function renderAdminDashboard(registrations) {
 
         const closeButton = document.getElementById("closeRegistrationViewerButton");
         if (closeButton) {
-            closeButton.addEventListener("click", () => {
+            closeButton.addEventListener("click", async () => {
                 const dashboard = document.querySelector(".admin-dashboard-page");
                 if (dashboard) {
                     dashboard.style.display = "";
@@ -1139,6 +1177,10 @@ function renderAdminDashboard(registrations) {
                 if (siteFooter) {
                     siteFooter.style.display = "";
                 }
+
+                restoreDashboardFilterState();
+                const refreshed = await fetchRegistrations();
+                renderAdminDashboard(refreshed);
 
                 if (scrollTopButton) {
                     window.removeEventListener("scroll", toggleRegistrationScrollButton);
@@ -1174,7 +1216,7 @@ async function loadAdminDashboard() {
     const hasLocalSession = localStorage.getItem("apexPeakAdminSession") === "true";
 
     try {
-        const sessionResponse = await fetch("http://localhost:5000/api/admin/session", {
+        const sessionResponse = await fetchJson("/api/admin/session", {
             credentials: "include"
         });
 
@@ -1203,7 +1245,9 @@ async function loadAdminDashboard() {
 
     const loadDashboardData = async () => {
         try {
+            syncDashboardFilterState();
             const registrations = await fetchRegistrations();
+            restoreDashboardFilterState();
             renderAdminDashboard(registrations);
         } catch (error) {
             console.error(error);
@@ -1227,7 +1271,7 @@ async function loadAdminDashboard() {
     if (logoutButton) {
         logoutButton.addEventListener("click", async () => {
             try {
-                await fetch("http://localhost:5000/api/admin/logout", {
+                await fetchJson("/api/admin/logout", {
                     method: "POST",
                     credentials: "include"
                 });
@@ -1243,21 +1287,27 @@ async function loadAdminDashboard() {
 
     if (searchInput) {
         searchInput.addEventListener("input", async () => {
+            syncDashboardFilterState();
             const registrations = await fetchRegistrations();
+            restoreDashboardFilterState();
             renderAdminDashboard(registrations);
         });
     }
 
     if (statusFilter) {
         statusFilter.addEventListener("change", async () => {
+            syncDashboardFilterState();
             const registrations = await fetchRegistrations();
+            restoreDashboardFilterState();
             renderAdminDashboard(registrations);
         });
     }
 
     if (participantTypeFilter) {
         participantTypeFilter.addEventListener("change", async () => {
+            syncDashboardFilterState();
             const registrations = await fetchRegistrations();
+            restoreDashboardFilterState();
             renderAdminDashboard(registrations);
         });
     }
@@ -1272,13 +1322,6 @@ async function loadAdminDashboard() {
         });
     }
 
-    const printBlankFormButton = document.getElementById("printRegistrationBlankButton");
-    if (printBlankFormButton) {
-        printBlankFormButton.addEventListener("click", () => {
-            window.print();
-        });
-    }
-
     loadDashboardData();
 }
 
@@ -1286,7 +1329,30 @@ async function loadAdminDashboard() {
    INITIALIZE WEBSITE
 ========================================== */
 
+
 async function initializeWebsite() {
+    // Attach the registration handler immediately.
+    const registrationForm = document.getElementById("registrationForm");
+
+    if (registrationForm) {
+        registrationForm.noValidate = true;
+
+        if (registrationForm.dataset.registrationSubmitHandlerAttached !== "true") {
+            registrationForm.dataset.registrationSubmitHandlerAttached = "true";
+            registrationForm.addEventListener("submit", submitRegistrationForm);
+        }
+
+        setupRegistrationSuccessActions(registrationForm);
+    }
+
+    const printBlankFormButton = document.getElementById("printRegistrationBlankButton");
+    if (printBlankFormButton) {
+        printBlankFormButton.addEventListener("click", () => {
+            window.print();
+        });
+    }
+
+    // Load shared components after the form handler is attached.
     await loadNavbar();
     await loadFooter();
 
@@ -1295,28 +1361,25 @@ async function initializeWebsite() {
     setupNavbarScroll();
     setupMobileNavbar();
 
-    const registrationForm = document.getElementById("registrationForm");
-    if (registrationForm) {
-        registrationForm.noValidate = true;
-        registrationForm.addEventListener("submit", submitRegistrationForm);
-    }
-
     if (document.getElementById("adminRegistrationTableBody")) {
         loadAdminDashboard();
     }
 }
 
 
+
 /* ==========================================
    START WEBSITE
 ========================================== */
 
-document.addEventListener("DOMContentLoaded", initializeWebsite);
+function startWebsite() {
+    initializeWebsite();
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", startWebsite, { once: true });
+} else {
+    startWebsite();
+}
 
 console.log("Main.js loaded successfully");
-
-
-
-
-
-

@@ -4339,3 +4339,15 @@ textarea.enrollment-form-control {
 
 
 
+
+/* ========================================= ADMIN REGISTRATION VIEW ========================================= */
+#registrationViewerPage .registration-option input {
+    accent-color: #087ea4;
+}
+
+#registrationViewerPage .registration-option input:checked {
+    accent-color: #0d2f46 !important;
+    opacity: 1;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}

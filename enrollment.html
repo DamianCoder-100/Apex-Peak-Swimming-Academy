@@ -20,13 +20,8 @@
     >
 
     <title>Book an Assessment | Apex Peak Swimming Academy</title>
-
-    <!-- Favicon -->
-    <link
-        rel="icon"
-        type="image/png"
-        href="images/favicon.png"
-    >
+ <!-- Favicon -->
+    <link rel="icon" type="image/png" href="images/hero/apex-logo.jpeg">
 
     <!-- Google Fonts -->
     <link
@@ -849,6 +844,38 @@
                                 aria-live="polite"
                             ></div>
 
+                            <div
+                                class="modal fade"
+                                id="assessmentSuccessModal"
+                                tabindex="-1"
+                                aria-labelledby="assessmentSuccessModalLabel"
+                                aria-hidden="true"
+                            >
+                                <div class="modal-dialog modal-dialog-centered">
+                                    <div class="modal-content">
+                                        <div class="modal-header">
+                                            <h2 class="modal-title fs-5" id="assessmentSuccessModalLabel">
+                                                Assessment Request Received
+                                            </h2>
+                                            <button
+                                                type="button"
+                                                class="btn-close"
+                                                data-bs-dismiss="modal"
+                                                aria-label="Close"
+                                            ></button>
+                                        </div>
+                                        <div class="modal-body">
+                                            Your assessment request has been received successfully. Apex Peak Swimming Academy will contact you regarding your assessment.
+                                        </div>
+                                        <div class="modal-footer">
+                                            <button type="button" class="btn btn-primary" data-bs-dismiss="modal">
+                                                OK
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
                         </div>
 
                     </div>
@@ -989,6 +1016,7 @@
 
     <script
         src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+        defer
     ></script>
 
 
@@ -996,7 +1024,8 @@
          CUSTOM JS
          ===================================================== -->
 
-    <script src="javascript/main.js"></script>
+    <script src="javascript/main.js" defer></script>
+    <script src="javascript/enrollment.js" defer></script>
 
 </body>
 

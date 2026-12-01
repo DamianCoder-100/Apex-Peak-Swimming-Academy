@@ -4,6 +4,7 @@ const cors = require("cors");
 const session = require("express-session");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const multer = require("multer");
 const nodemailer = require("nodemailer");
 const db = require("./database");
@@ -43,6 +44,30 @@ const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "admin@apexpeak.com";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "ApexPeak2025!";
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://127.0.0.1:5500";
 const RECEIVER_EMAIL = process.env.RECEIVER_EMAIL || "";
+const REFERENCE_NUMBER_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const ALLOWED_ORIGINS = Array.from(new Set([
+    process.env.FRONTEND_URL,
+    "http://127.0.0.1:5500",
+    "http://localhost:5500",
+    "http://127.0.0.1:5501",
+    "http://localhost:5501",
+    "http://127.0.0.1:8000",
+    "http://localhost:8000",
+    "http://127.0.0.1:8080",
+    "http://localhost:8080",
+    "http://127.0.0.1:3000",
+    "http://localhost:3000",
+    FRONTEND_URL
+].filter(Boolean)));
+
+function generateRegistrationReference() {
+    const generateSegment = () => Array.from(
+        { length: 4 },
+        () => REFERENCE_NUMBER_ALPHABET[crypto.randomInt(REFERENCE_NUMBER_ALPHABET.length)]
+    ).join("");
+
+    return `APX-${generateSegment()}-${generateSegment()}`;
+}
 
 const transporter = nodemailer.createTransport({
     host: process.env.SMTP_HOST || "smtp.gmail.com",
@@ -55,7 +80,13 @@ const transporter = nodemailer.createTransport({
 });
 
 app.use(cors({
-    origin: FRONTEND_URL,
+    origin: function (origin, callback) {
+        if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+            return callback(null, true);
+        }
+
+        return callback(new Error(`Not allowed by CORS: ${origin}`));
+    },
     credentials: true
 }));
 app.use(express.json({ limit: "10mb" }));
@@ -550,6 +581,154 @@ app.post("/api/contact", async (req, res) => {
     }
 });
 
+app.post("/api/assessment", async (req, res) => {
+    const body = req.body || {};
+    const getText = (value) => typeof value === "string" ? value.trim() : "";
+    const assessment = {
+        firstName: getText(body.firstName),
+        lastName: getText(body.lastName),
+        email: getText(body.email),
+        phone: getText(body.phone),
+        swimmerType: getText(body.swimmerType),
+        program: getText(body.program),
+        experience: getText(body.experience),
+        goals: getText(body.goals),
+        contactMethod: getText(body.contactMethod),
+        additionalInformation: getText(body.additionalInformation)
+    };
+
+    if (!assessment.firstName || !assessment.lastName || !assessment.email ||
+        !assessment.phone || !assessment.swimmerType || !assessment.program ||
+        !assessment.experience) {
+        return res.status(400).json({
+            message: "Please complete all required fields before requesting an assessment."
+        });
+    }
+
+    if (!emailRegex.test(assessment.email)) {
+        return res.status(400).json({
+            message: "Please enter a valid email address."
+        });
+    }
+
+    if (!RECEIVER_EMAIL) {
+        return res.status(500).json({
+            message: "Assessment email recipient is not configured. Set RECEIVER_EMAIL in your environment variables."
+        });
+    }
+
+    if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
+        return res.status(500).json({
+            message: "SMTP email settings are not configured. Please add SMTP_HOST, SMTP_USER, and SMTP_PASS in your environment variables."
+        });
+    }
+
+    const fullName = `${assessment.firstName} ${assessment.lastName}`;
+    const escapeHtml = (value) => String(value || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    const submittedDetails = [
+        ["Name", fullName],
+        ["Email", assessment.email],
+        ["Phone", assessment.phone],
+        ["Who the assessment is for", assessment.swimmerType],
+        ["Program of interest", assessment.program],
+        ["Swimming experience", assessment.experience],
+        ["Swimming goals", assessment.goals || "Not provided"],
+        ["Preferred contact method", assessment.contactMethod || "Not provided"],
+        ["Additional information", assessment.additionalInformation || "Not provided"]
+    ];
+    const detailsText = submittedDetails.map(([label, value]) => `${label}: ${value}`).join("\n");
+    const detailsHtml = submittedDetails.map(([label, value]) =>
+        `<p><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value).replace(/\n/g, "<br>")}</p>`
+    ).join("");
+
+    try {
+        await transporter.sendMail({
+            from: process.env.SMTP_FROM || process.env.SMTP_USER,
+            to: RECEIVER_EMAIL,
+            replyTo: assessment.email,
+            subject: `Apex Peak Book an Assessment Request: ${fullName}`,
+            text: `Book an Assessment Request\n\n${detailsText}`,
+            html: `
+                <div style="font-family: Arial, sans-serif; max-width: 650px; margin: 0 auto; color: #333; line-height: 1.6;">
+                    <div style="text-align: center; padding: 20px 0; border-bottom: 1px solid #ddd;">
+                        <img src="cid:apexpeaklogo" alt="Apex Peak Swimming Academy" style="max-width: 220px; height: auto;">
+                    </div>
+                    <div style="padding: 25px 10px;">
+                        <h2 style="color: #0d6efd; margin-bottom: 20px;">Book an Assessment Request</h2>
+                        ${detailsHtml}
+                    </div>
+                    <div style="padding: 20px; background: #f5f5f5; text-align: center; font-size: 13px; color: #666;">
+                        Apex Peak Swimming Academy
+                    </div>
+                </div>
+            `,
+            attachments: [{
+                filename: "apex-logo.jpeg",
+                path: path.join(__dirname, "..", "images", "hero", "apex-logo.jpeg"),
+                cid: "apexpeaklogo"
+            }]
+        });
+
+        try {
+            await transporter.sendMail({
+                from: process.env.SMTP_FROM || process.env.SMTP_USER,
+                to: assessment.email,
+                subject: "We Received Your Assessment Request | Apex Peak Swimming Academy",
+                text: [
+                    `Hello ${fullName},`,
+                    "",
+                    "Thank you for requesting an assessment with Apex Peak Swimming Academy.",
+                    "We have received your request and will contact you regarding your assessment.",
+                    "",
+                    "Your submitted information:",
+                    detailsText,
+                    "",
+                    "Apex Peak Swimming Academy"
+                ].join("\n"),
+                html: `
+                    <div style="font-family: Arial, sans-serif; max-width: 650px; margin: 0 auto; color: #333; line-height: 1.6;">
+                        <div style="text-align: center; padding: 20px 0; border-bottom: 1px solid #ddd;">
+                            <img src="cid:apexpeaklogo" alt="Apex Peak Swimming Academy" style="max-width: 220px; height: auto;">
+                        </div>
+                        <div style="padding: 25px 10px;">
+                            <h2 style="color: #0d6efd; margin-bottom: 20px;">Thank You for Requesting an Assessment</h2>
+                            <p>Hello ${escapeHtml(assessment.firstName)},</p>
+                            <p>Thank you for requesting an assessment with <strong>Apex Peak Swimming Academy</strong>.</p>
+                            <p>We have received your request and will contact you regarding your assessment.</p>
+                            <h3>Your Submitted Information</h3>
+                            ${detailsHtml}
+                        </div>
+                        <div style="padding: 20px; background: #f5f5f5; text-align: center; font-size: 13px; color: #666;">
+                            Apex Peak Swimming Academy
+                        </div>
+                    </div>
+                `,
+                attachments: [{
+                    filename: "apex-logo.jpeg",
+                    path: path.join(__dirname, "..", "images", "hero", "apex-logo.jpeg"),
+                    cid: "apexpeaklogo"
+                }]
+            });
+        } catch (confirmationError) {
+            console.error("Assessment confirmation email failed:", confirmationError);
+        }
+
+        return res.status(200).json({
+            message: "Your assessment request has been received. Apex Peak Swimming Academy will contact you regarding your assessment."
+        });
+    } catch (error) {
+        console.error("Assessment request email send failed:", error);
+        return res.status(500).json({
+            message: "We could not send your assessment request right now. Please try again later."
+        });
+    }
+});
+
 app.post("/api/test", (req, res) => {
     console.log(req.body);
 
@@ -583,11 +762,103 @@ app.post("/api/test-registration", (req, res) => {
     });
 });
 
+app.post("/api/registrations/reference", (req, res) => {
+    const submissionKey = req.get("Idempotency-Key") || "";
+
+    if (!/^[A-Za-z0-9-]{1,128}$/.test(submissionKey)) {
+        return res.status(400).json({
+            message: "A valid registration submission key is required."
+        });
+    }
+
+    const existingRegistration = db.prepare(`
+        SELECT reference_number
+        FROM registrations
+        WHERE submission_key = ?
+    `).get(submissionKey);
+
+    if (existingRegistration) {
+        return res.status(200).json({
+            message: "Registration reference assigned successfully!",
+            reference_number: existingRegistration.reference_number
+        });
+    }
+
+    const existingReservation = db.prepare(`
+        SELECT reference_number
+        FROM registration_reference_reservations
+        WHERE submission_key = ?
+    `).get(submissionKey);
+
+    if (existingReservation) {
+        return res.status(200).json({
+            message: "Registration reference assigned successfully!",
+            reference_number: existingReservation.reference_number
+        });
+    }
+
+    while (true) {
+        const referenceNumber = generateRegistrationReference();
+        const existingReference = db.prepare(`
+            SELECT 1
+            FROM registrations
+            WHERE reference_number = ?
+            UNION ALL
+            SELECT 1
+            FROM registration_reference_reservations
+            WHERE reference_number = ?
+            LIMIT 1
+        `).get(referenceNumber, referenceNumber);
+
+        if (existingReference) {
+            continue;
+        }
+
+        try {
+            db.prepare(`
+                INSERT INTO registration_reference_reservations (submission_key, reference_number)
+                VALUES (?, ?)
+            `).run(submissionKey, referenceNumber);
+
+            return res.status(201).json({
+                message: "Registration reference assigned successfully!",
+                reference_number: referenceNumber
+            });
+        } catch (error) {
+            const isReferenceCollision = error.code === "SQLITE_CONSTRAINT_UNIQUE"
+                && error.message.includes("registration_reference_reservations.reference_number");
+            const isSubmissionKeyCollision = error.code === "SQLITE_CONSTRAINT_PRIMARYKEY"
+                || (error.code === "SQLITE_CONSTRAINT_UNIQUE"
+                    && error.message.includes("registration_reference_reservations.submission_key"));
+
+            if (isSubmissionKeyCollision) {
+                const reservation = db.prepare(`
+                    SELECT reference_number
+                    FROM registration_reference_reservations
+                    WHERE submission_key = ?
+                `).get(submissionKey);
+
+                if (reservation) {
+                    return res.status(200).json({
+                        message: "Registration reference assigned successfully!",
+                        reference_number: reservation.reference_number
+                    });
+                }
+            }
+
+            if (!isReferenceCollision) {
+                throw error;
+            }
+        }
+    }
+});
+
 app.post("/api/registrations", upload.fields([
     { name: "swimmer_photo", maxCount: 1 },
     { name: "health_declaration_doc", maxCount: 1 }
 ]), (req, res) => {
     const body = req.body || {};
+    const submissionKey = req.get("Idempotency-Key") || null;
     const errors = {};
     const swimmerPhotoFile = req.files && req.files.swimmer_photo && req.files.swimmer_photo[0];
     const declarationDocFile = req.files && req.files.health_declaration_doc && req.files.health_declaration_doc[0];
@@ -597,6 +868,43 @@ app.post("/api/registrations", upload.fields([
         ...(swimmerPhotoFile ? { swimmer_photo: `/uploads/${swimmerPhotoFile.filename}` } : {}),
         ...(declarationDocFile ? { health_declaration_doc: `/uploads/health-declarations/${declarationDocFile.filename}` } : {})
     };
+
+    if (submissionKey && (!/^[A-Za-z0-9-]{1,128}$/.test(submissionKey))) {
+        return res.status(400).json({
+            message: "A valid registration submission key is required."
+        });
+    }
+
+    if (submissionKey) {
+        const existingSubmission = db.prepare(`
+            SELECT reference_number
+            FROM registrations
+            WHERE submission_key = ?
+        `).get(submissionKey);
+
+        if (existingSubmission) {
+            return res.status(200).json({
+                message: "Registration saved successfully!",
+                reference_number: existingSubmission.reference_number
+            });
+        }
+    }
+
+    const reservation = submissionKey
+        ? db.prepare(`
+            SELECT reference_number
+            FROM registration_reference_reservations
+            WHERE submission_key = ?
+        `).get(submissionKey)
+        : null;
+    const requestedReferenceNumber = body.reference_number || "";
+
+    if (requestedReferenceNumber
+        && (!reservation || requestedReferenceNumber !== reservation.reference_number)) {
+        return res.status(400).json({
+            message: "The registration reference is invalid or no longer reserved."
+        });
+    }
 
     const criticalFields = [
         "participant_type",
@@ -676,32 +984,6 @@ app.post("/api/registrations", upload.fields([
         today_date: normalizedBody.today_date || ""
     };
 
-    const year = new Date().getFullYear();
-    const latestReference = db.prepare(`
-        SELECT reference_number
-        FROM registrations
-        WHERE reference_number LIKE ?
-        ORDER BY id DESC
-        LIMIT 1
-    `).get(`APEX-${year}-%`);
-
-    let nextNumber = 1;
-    if (latestReference && latestReference.reference_number) {
-        const match = latestReference.reference_number.match(/(\d+)$/);
-        if (match) {
-            nextNumber = Number(match[1]) + 1;
-        }
-    }
-
-    let referenceNumber = `APEX-${year}-${String(nextNumber).padStart(4, "0")}`;
-    let existingReference = db.prepare("SELECT id FROM registrations WHERE reference_number = ?").get(referenceNumber);
-
-    while (existingReference) {
-        nextNumber += 1;
-        referenceNumber = `APEX-${year}-${String(nextNumber).padStart(4, "0")}`;
-        existingReference = db.prepare("SELECT id FROM registrations WHERE reference_number = ?").get(referenceNumber);
-    }
-
     const insertRegistration = db.prepare(`
         INSERT INTO registrations (
             participant_type,
@@ -738,9 +1020,10 @@ app.post("/api/registrations", upload.fields([
             declaration_agree,
             parent_signature,
             today_date,
-            reference_number
+            reference_number,
+            submission_key
         ) VALUES (
-            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         )
     `);
 
@@ -778,11 +1061,68 @@ app.post("/api/registrations", upload.fields([
         payload.program_policies,
         payload.declaration_agree,
         payload.parent_signature,
-        payload.today_date,
-        referenceNumber
+        payload.today_date
     ];
 
-    insertRegistration.run(registrationValues);
+    let referenceNumber;
+    while (!referenceNumber) {
+        const candidateReference = reservation?.reference_number || generateRegistrationReference();
+        const existingReference = db.prepare(`
+            SELECT 1
+            FROM registrations
+            WHERE reference_number = ?
+            UNION ALL
+            SELECT 1
+            FROM registration_reference_reservations
+            WHERE reference_number = ?
+                AND submission_key != ?
+            LIMIT 1
+        `).get(candidateReference, candidateReference, submissionKey || "");
+
+        if (existingReference) {
+            if (reservation) {
+                return res.status(409).json({
+                    message: "The reserved registration reference is already in use. Please request a new reference."
+                });
+            }
+            continue;
+        }
+
+        try {
+            insertRegistration.run([...registrationValues, candidateReference, submissionKey]);
+            referenceNumber = candidateReference;
+        } catch (error) {
+            const isReferenceCollision = error.code === "SQLITE_CONSTRAINT_UNIQUE"
+                && error.message.includes("registrations.reference_number");
+            const isSubmissionKeyCollision = error.code === "SQLITE_CONSTRAINT_UNIQUE"
+                && error.message.includes("registrations.submission_key");
+
+            if (isSubmissionKeyCollision && submissionKey) {
+                const existingSubmission = db.prepare(`
+                    SELECT reference_number
+                    FROM registrations
+                    WHERE submission_key = ?
+                `).get(submissionKey);
+
+                if (existingSubmission) {
+                    return res.status(200).json({
+                        message: "Registration saved successfully!",
+                        reference_number: existingSubmission.reference_number
+                    });
+                }
+            }
+
+            if (!isReferenceCollision) {
+                throw error;
+            }
+
+            if (reservation) {
+                return res.status(409).json({
+                    message: "The reserved registration reference is already in use. Please request a new reference."
+                });
+            }
+        }
+    }
 
     return res.status(201).json({
         message: "Registration saved successfully!",
